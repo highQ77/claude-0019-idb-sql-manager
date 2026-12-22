@@ -26,7 +26,7 @@
 
 ## 使用函式庫
 
-以 `<script>` 載入後，會提供全域物件 `IDBSQL`（不是 ES module）：
+以 `<script>` 載入 `idb-sql.min.js` 後，會提供全域物件 `IDBSQL`：
 
 ```html
 <script src="idb-sql.min.js"></script>
@@ -55,6 +55,19 @@
   await conn.end();
 </script>
 ```
+
+也可以用 ES module 載入 `idb-sql.min.mjs`，這種方式不會建立全域物件：
+
+```html
+<script type="module">
+  import { createConnection } from './idb-sql.min.mjs';
+  // 或：import IDBSQL from './idb-sql.min.mjs';
+
+  const conn = await createConnection({ database: 'shop', createDatabaseIfNotExist: true });
+</script>
+```
+
+具名匯出有 `createConnection`、`escape`、`escapeId`、`parse`、`SQLError`，預設匯出為包含這些項目的 `IDBSQL` 物件。瀏覽器通常不允許從 `file://` 載入 ES module，請透過 HTTP 伺服器開啟網頁。
 
 值請一律以 `?` 綁定，不要自行拼接字串。大量新增時傳入物件陣列，會在同一個交易內完成：
 
@@ -101,14 +114,22 @@ await conn.query('INSERT INTO users SET ?', [[
 
 ## 檔案
 
-| 檔案             | 說明                            |
-| ---------------- | ------------------------------- |
-| `index.html`     | 管理介面，載入 `idb-sql.min.js` |
-| `help.html`      | 完整手冊、API 與 SQL 參考       |
-| `idb-sql.js`     | 函式庫原始碼                    |
-| `idb-sql.min.js` | 由 `idb-sql.js` 產生的壓縮版    |
+| 檔案              | 說明                                        |
+| ----------------- | ------------------------------------------- |
+| `index.html`      | 管理介面，載入 `idb-sql.min.js`             |
+| `help.html`       | 完整手冊、API 與 SQL 參考                   |
+| `idb-sql.js`      | 函式庫原始碼                                |
+| `idb-sql.min.js`  | 由 `idb-sql.js` 產生的壓縮版                |
+| `idb-sql.min.mjs` | 由 `idb-sql.js` 產生的壓縮版（ES module）   |
+| `build.mjs`       | 建置腳本，產生上述兩個壓縮版                |
 
-修改 `idb-sql.js` 後需重新產生 `idb-sql.min.js`，管理介面才會套用變更。
+修改 `idb-sql.js` 後需重新產生壓縮版，管理介面才會套用變更：
+
+```sh
+node build.mjs
+```
+
+需要 Node.js，首次執行時會透過 `npx` 下載 terser。只使用函式庫或管理介面則不需要建置。
 
 ## 授權
 
