@@ -26,7 +26,7 @@ h3 code{font-size:14px}
 <nav aria-label="目錄">
 <a class="top" href="index.html">← 回到 MyIdxDB Admin</a>
 <b>手冊</b><a href="#start">開始使用</a><a href="#origin">看得到哪些資料庫</a><a href="#tour">介面導覽</a><a href="#edit">編輯資料</a><a href="#io">匯出與匯入</a><a href="#loose">無結構描述的表</a><a href="#trouble">疑難排解</a>
-<b>API</b><a href="#quick">快速範例</a><a href="#api">IDBSQL</a><a href="#conn">Connection</a><a href="#params">參數綁定</a><a href="#errors">錯誤處理</a>
+<b>API</b><a href="#load">載入函式庫</a><a href="#quick">快速範例</a><a href="#api">IDBSQL</a><a href="#conn">Connection</a><a href="#params">參數綁定</a><a href="#errors">錯誤處理</a>
 <b>SQL 參考</b><a href="#stmts">支援的敘述</a><a href="#types">欄位型別</a><a href="#fns">運算子與函式</a><a href="#virtual">_key 與 _value</a><a href="#index">索引與效能</a><a href="#diff">與 MySQL 的差異</a>
 </nav>
 <main>
@@ -91,9 +91,26 @@ h3 code{font-size:14px}
 <tr><td>應用程式出現 <code>VersionError</code></td><td>在 MyIdxDB Admin 變更結構會讓 IndexedDB 版本號加 1。若你的程式以固定版本號開啟資料庫，請調高程式裡的版本號，或不要在 MyIdxDB Admin 變更它的結構。單純讀寫資料不影響版本號。</td></tr>
 </tbody></table></div>
 
+<h2 id="load">載入函式庫</h2>
+<p>有兩種載入方式，API 完全相同，擇一使用即可。</p>
+<div class="w"><table><thead><tr><th>方式</th><th>檔案</th><th>說明</th></tr></thead><tbody>
+<tr><td>一般 <code>&lt;script&gt;</code></td><td><code>idb-sql.min.js</code> 或 <code>idb-sql.js</code></td><td>提供全域物件 <code>IDBSQL</code>，可從 <code>file://</code> 開啟。</td></tr>
+<tr><td>ES module</td><td><code>idb-sql.min.mjs</code></td><td>以 <code>import</code> 載入，不會建立全域物件。</td></tr>
+</tbody></table></div>
+<h3>一般 <code>&lt;script&gt;</code></h3>
+<pre>&lt;script src="idb-sql.min.js"&gt;&lt;/script&gt;</pre>
+<h3>ES module</h3>
+<pre>&lt;script type="module"&gt;
+  import IDBSQL from './idb-sql.min.mjs';
+
+  const conn = await IDBSQL.createConnection('shop');
+&lt;/script&gt;</pre>
+<p>也可以只匯入需要的項目，具名匯出有 <code>createConnection</code>、<code>escape</code>、<code>escapeId</code>、<code>parse</code>、<code>SQLError</code>：</p>
+<pre>import { createConnection, SQLError } from './idb-sql.min.mjs';</pre>
+<div class="note">瀏覽器通常不允許從 <code>file://</code> 載入 ES module，請透過 HTTP 伺服器開啟網頁。伺服器也必須以 JavaScript 的 MIME 類型（<code>text/javascript</code>）提供 <code>.mjs</code> 檔案，否則瀏覽器會拒絕執行。</div>
+
 <h2 id="quick">快速範例</h2>
-<p>用法比照 Node.js 的 <code>mysql2/promise</code>。</p>
-<pre>&lt;script src="idb-sql.js"&gt;&lt;/script&gt;</pre>
+<p>用法比照 Node.js 的 <code>mysql2/promise</code>。以下範例都使用 <code>IDBSQL</code> 物件，兩種載入方式皆適用（ES module 請用預設匯入）。</p>
 <pre data-js>const conn = await IDBSQL.createConnection({
   database: 'shop',
   createDatabaseIfNotExist: true,
