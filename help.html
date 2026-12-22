@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyIdxDB Admin 手冊與 API</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#333;--mut:#6b7178;--nav:#f3f3f3;--line:#ccc;--line2:#e3e3e3;--link:#235a81;--th:#d3dce3;--panel:#f7f7f7;--info:#e8eef1;--infol:#3a6c7e;--hov:#e0e9f0}
+@media(prefers-color-scheme:dark){:root{--bg:#1d2024;--fg:#dcdfe3;--mut:#99a1a9;--nav:#24282d;--line:#454b52;--line2:#33383e;--link:#8abde0;--th:#343d46;--panel:#24282d;--info:#22323a;--infol:#4f8296;--hov:#2d3a45}}
+*{box-sizing:border-box}html{scroll-padding-top:16px}
+body{margin:0;font:15px/1.7 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:var(--fg);background:var(--bg);display:grid;grid-template-columns:240px minmax(0,1fr)}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+nav{background:var(--nav);border-right:1px solid var(--line);padding:14px;position:sticky;top:0;height:100vh;overflow:auto;font-size:13px}
+nav b{display:block;margin:14px 0 2px;color:var(--mut)}nav a{display:block;padding:2px 6px;border-radius:3px}nav a:hover{background:var(--hov)}nav .top{font-size:16px;font-weight:700}
+main{padding:28px 32px 80px;max-width:900px}
+h1{font-size:26px;margin:0 0 8px}h2{font-size:21px;margin:44px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--line)}h3{font-size:16px;margin:26px 0 6px}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}code{background:var(--panel);border:1px solid var(--line2);border-radius:3px;padding:0 4px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px 14px;overflow-x:auto;line-height:1.55}
+.w{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid var(--line2);padding:5px 10px;text-align:left;vertical-align:top}th{background:var(--th);white-space:nowrap}
+.note{background:var(--info);border:1px solid var(--infol);border-radius:4px;padding:8px 14px;margin:14px 0}
+h3 code{font-size:14px}
+@media(max-width:760px){body{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px 16px 60px}}
+</style>
+</head>
+<body>
+<nav aria-label="目錄">
+<a class="top" href="index.html">← 回到 MyIdxDB Admin</a>
+<b>手冊</b><a href="#start">開始使用</a><a href="#origin">看得到哪些資料庫</a><a href="#tour">介面導覽</a><a href="#edit">編輯資料</a><a href="#io">匯出與匯入</a><a href="#loose">無結構描述的表</a><a href="#trouble">疑難排解</a>
+<b>API</b><a href="#quick">快速範例</a><a href="#api">IDBSQL</a><a href="#conn">Connection</a><a href="#params">參數綁定</a><a href="#errors">錯誤處理</a>
+<b>SQL 參考</b><a href="#stmts">支援的敘述</a><a href="#types">欄位型別</a><a href="#fns">運算子與函式</a><a href="#virtual">_key 與 _value</a><a href="#index">索引與效能</a><a href="#diff">與 MySQL 的差異</a>
+</nav>
+<main>
+<h1>MyIdxDB Admin 手冊與 API</h1>
+<p>這套工具有兩個部分：<code>idb-sql.js</code> 讓你用 MySQL 語法讀寫 IndexedDB，<code>index.html</code> 是以它為基礎的管理介面。兩者都不需要伺服器程式或其他套件。</p>
+
+<h2 id="start">開始使用</h2>
+<ol>
+<li>把 <code>index.html</code>、<code>idb-sql.min.js</code>、<code>help.html</code> 放在同一個資料夾。</li>
+<li>用瀏覽器開啟 <code>index.html</code>。</li>
+<li>按「建立範例資料庫 demo_shop」取得可以試玩的資料，或自行建立資料庫。</li>
+</ol>
+
+<h2 id="origin">看得到哪些資料庫</h2>
+<p>瀏覽器規定網頁只能存取<strong>同一個來源</strong>（通訊協定、網域、連接埠都相同）的 IndexedDB。因此：</p>
+<ul>
+<li>要檢視 <code>http://localhost:3000</code> 的資料，MyIdxDB Admin 也必須從 <code>http://localhost:3000</code> 開啟，例如把檔案放進該專案的靜態檔案資料夾。</li>
+<li>直接雙擊開啟（<code>file://</code>）時，看到的是本機檔案這個來源的資料庫，不是任何網站的資料。</li>
+<li>不同瀏覽器、不同使用者設定檔、無痕視窗的資料各自獨立。</li>
+</ul>
+<div class="note">MyIdxDB Admin 能讀寫並刪除該來源的所有資料，也沒有登入機制。請勿部署到正式網站的公開路徑。</div>
+
+<h2 id="tour">介面導覽</h2>
+<div class="w"><table><thead><tr><th>位置</th><th>分頁</th><th>用途</th></tr></thead><tbody>
+<tr><td rowspan="2">伺服器</td><td>資料庫</td><td>列出、建立、刪除資料庫</td></tr><tr><td>SQL</td><td>執行不限資料庫的查詢，例如 <code>SHOW DATABASES</code></td></tr>
+<tr><td rowspan="4">資料庫</td><td>結構</td><td>列出資料表與列數，建立新資料表</td></tr><tr><td>SQL</td><td>對這個資料庫執行查詢</td></tr><tr><td>匯出／匯入</td><td>備份與還原多張資料表</td></tr><tr><td>操作</td><td>刪除資料庫</td></tr>
+<tr><td rowspan="7">資料表</td><td>瀏覽</td><td>分頁檢視；點欄位名稱排序；用 WHERE 列篩選</td></tr><tr><td>結構</td><td>欄位、索引、建表語法；新增或刪除欄位與索引</td></tr><tr><td>SQL</td><td>可一鍵帶入 SELECT、INSERT、UPDATE、DELETE 範本，雙擊右側欄位名稱可插入</td></tr><tr><td>搜尋</td><td>逐欄填條件，自動組成 WHERE</td></tr><tr><td>新增</td><td>以表單新增一列</td></tr><tr><td>匯出／匯入</td><td>單張資料表的 SQL、JSON、CSV 匯出，以及 JSON、SQL 匯入</td></tr><tr><td>操作</td><td>重新命名、清空、刪除</td></tr>
+</tbody></table></div>
+<p>在 SQL 分頁按 <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> 執行。多個敘述以分號隔開，遇到錯誤就停止，之前的敘述已經生效。最近 30 筆查詢會保留在「歷史查詢」，每個結果最多顯示 1,000 列。</p>
+
+<h2 id="edit">編輯資料</h2>
+<ul>
+<li><strong>單一儲存格</strong>：雙擊（或以 <kbd>Tab</kbd> 移到該格後按 <kbd>Enter</kbd>）開始編輯。<kbd>Enter</kbd> 或點擊別處會儲存，<kbd>Shift</kbd> + <kbd>Enter</kbd> 換行，<kbd>Esc</kbd> 取消。</li>
+<li><strong>整列</strong>：按「編輯」。要存入 NULL 請勾選「空值」；留白代表空字串。</li>
+<li><strong>複製</strong>：以現有的列為範本新增，自動編號的主鍵會留空。</li>
+<li><strong>批次刪除</strong>：勾選多列後按「已選取項目」旁的刪除。</li>
+</ul>
+<p>二進位值（Blob、ArrayBuffer）只顯示大小，不能在介面上編輯。</p>
+
+<h2 id="io">匯出與匯入</h2>
+<div class="w"><table><thead><tr><th>格式</th><th>匯出</th><th>匯入</th><th>說明</th></tr></thead><tbody>
+<tr><td>SQL</td><td>資料庫、資料表</td><td>可</td><td>包含建表語法與資料。匯入時若資料表已存在會失敗，請先刪除或改名。</td></tr>
+<tr><td>JSON</td><td>資料庫、資料表</td><td>可</td><td>資料表為物件陣列；資料庫為 <code>{"表名": [...]}</code>。匯入前資料表必須已存在。</td></tr>
+<tr><td>CSV</td><td>資料表</td><td>不可</td><td>UTF-8 含 BOM，可直接用 Excel 開啟。</td></tr>
+</tbody></table></div>
+<p>二進位值無法匯出，會改為 NULL 並提示。無結構描述的表匯出成 SQL 時會附上推斷出的欄位型別，匯入後就成為有欄位定義的表，日期物件會變成字串。</p>
+
+<h2 id="loose">無結構描述的表</h2>
+<p>IndexedDB 本身沒有欄位的概念。用 <code>CREATE TABLE</code> 建立的表，欄位定義會另外存在同一個資料庫的 <code>__idbsql_schema__</code>（在介面中隱藏），寫入時據此檢查。其他程式建立的 object store 沒有這份定義，介面會標示「無結構描述」：</p>
+<ul>
+<li>欄位由前 200 筆資料推斷，僅供顯示；寫入時不檢查型別，也可以寫入新的欄位。</li>
+<li>查詢不存在的欄位會得到 NULL，而不是錯誤。</li>
+<li>可用 <code>address.city</code> 這種寫法存取巢狀欄位，也可以 <code>UPDATE</code> 它。</li>
+<li>編輯時會保留原本的型別：數字仍是數字，Date 仍是 Date。</li>
+</ul>
+<div class="note">有欄位定義的表把 NULL 存成「沒有該屬性」。用原生 IndexedDB API 直接讀取時，看到的會是 <code>undefined</code>。用原生 API 寫入這些表則不會經過型別檢查。</div>
+
+<h2 id="trouble">疑難排解</h2>
+<div class="w"><table><thead><tr><th>狀況</th><th>原因與處理</th></tr></thead><tbody>
+<tr><td>看不到網站的資料庫</td><td>來源不同，見<a href="#origin">看得到哪些資料庫</a>。</td></tr>
+<tr><td><code>ER_LOCK_WAIT_TIMEOUT</code></td><td>另一個分頁開著同一個資料庫，而且沒有處理 <code>versionchange</code> 事件。變更結構需要獨占資料庫，請關閉該分頁再試。</td></tr>
+<tr><td>應用程式出現 <code>VersionError</code></td><td>在 MyIdxDB Admin 變更結構會讓 IndexedDB 版本號加 1。若你的程式以固定版本號開啟資料庫，請調高程式裡的版本號，或不要在 MyIdxDB Admin 變更它的結構。單純讀寫資料不影響版本號。</td></tr>
+</tbody></table></div>
+
+<h2 id="quick">快速範例</h2>
+<p>用法比照 Node.js 的 <code>mysql2/promise</code>。</p>
+<pre>&lt;script src="idb-sql.js"&gt;&lt;/script&gt;</pre>
+<pre data-js>const conn = await IDBSQL.createConnection({
+  database: 'shop',
+  createDatabaseIfNotExist: true,
+});
+
+await conn.query(`
+  CREATE TABLE IF NOT EXISTS users (
+    id         INT PRIMARY KEY AUTO_INCREMENT,
+    email      VARCHAR(100) UNIQUE,
+    name       VARCHAR(50) NOT NULL,
+    age        INT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX (age)
+  )`);
+
+// 新增
+const [result] = await conn.query(
+  'INSERT INTO users (email, name, age) VALUES (?, ?, ?)',
+  ['amy@example.com', 'Amy', 30]);
+console.log(result.insertId);          // 1
+
+// 查詢
+const [rows] = await conn.query('SELECT * FROM users WHERE age &gt;= ?', [18]);
+
+// 修改與刪除
+await conn.query('UPDATE users SET age = age + 1 WHERE id = ?', [1]);
+await conn.query('DELETE FROM users WHERE id = ?', [1]);
+
+await conn.end();</pre>
+
+<h2 id="api">IDBSQL</h2>
+<h3><code>IDBSQL.createConnection(options)</code> → <code>Promise&lt;Connection&gt;</code></h3>
+<p><code>options</code> 可以是資料庫名稱字串，或以下物件。省略時不選擇資料庫，之後再執行 <code>USE</code>。</p>
+<div class="w"><table><thead><tr><th>選項</th><th>型別</th><th>說明</th></tr></thead><tbody>
+<tr><td><code>database</code></td><td>string</td><td>資料庫名稱。不存在時拋出 <code>ER_BAD_DB_ERROR</code>。</td></tr>
+<tr><td><code>createDatabaseIfNotExist</code></td><td>boolean</td><td>不存在時自動建立，預設 <code>false</code>。</td></tr></tbody></table></div>
+<h3><code>IDBSQL.escape(value)</code> → <code>string</code></h3>
+<p>把值轉成 SQL 字面值，例如 <code>IDBSQL.escape("it's")</code> 得到 <code>'it''s'</code>。一般情況請優先使用<a href="#params">參數綁定</a>。</p>
+<h3><code>IDBSQL.escapeId(name)</code> → <code>string</code></h3>
+<p>把資料表或欄位名稱加上反引號。參數 <code>?</code> 只能代表值，名稱需要動態組合時用這個。</p>
+<h3><code>IDBSQL.parse(sql, params?)</code> → <code>object[]</code></h3>
+<p>只解析不執行，回傳語法樹，可用來檢查語法。語法樹格式屬於內部實作，可能變動。</p>
+<h3><code>IDBSQL.SQLError</code></h3>
+<p>所有 SQL 錯誤的類別，見<a href="#errors">錯誤處理</a>。</p>
+
+<h2 id="conn">Connection</h2>
+<h3><code>conn.query(sql, params?)</code> → <code>Promise&lt;[rows, fields]&gt;</code></h3>
+<p>執行一個敘述；<code>conn.execute()</code> 完全相同。包含多個敘述時拋出錯誤。</p>
+<ul>
+<li>查詢類（SELECT、SHOW、DESCRIBE、EXPLAIN）：<code>rows</code> 是物件陣列，<code>fields</code> 是 <code>[{ name }]</code>。</li>
+<li>其他敘述：第一項是下表的結果物件，第二項是 <code>undefined</code>。</li>
+</ul>
+<div class="w"><table><thead><tr><th>屬性</th><th>說明</th></tr></thead><tbody>
+<tr><td><code>affectedRows</code></td><td>影響的列數。UPDATE 為符合條件的列數；<code>ON DUPLICATE KEY UPDATE</code> 每更新一列算 2，值沒有變化算 0。</td></tr>
+<tr><td><code>changedRows</code></td><td>UPDATE 實際改變的列數。</td></tr>
+<tr><td><code>insertId</code></td><td>自動編號產生的第一個主鍵；沒有則為 0。</td></tr>
+<tr><td><code>warningStatus</code></td><td><code>INSERT IGNORE</code> 略過的列數。</td></tr></tbody></table></div>
+<h3><code>conn.run(sql, params?)</code> → <code>Promise&lt;Result[]&gt;</code></h3>
+<p>依序執行以分號隔開的多個敘述，每個敘述一個結果：</p>
+<pre>{ sql, type, ms, fields, rows, matrix }   // 查詢類
+{ sql, type, ms, result }                 // 其他</pre>
+<p><code>matrix</code> 是二維陣列。JOIN 結果有同名欄位時，<code>rows</code> 物件只會留下最後一個，<code>matrix</code> 則完整保留。</p>
+<h3><code>conn.describe(table)</code> → <code>Promise&lt;object&gt;</code></h3>
+<p>回傳 <code>{ name, managed, keyPath, auto, columns, indexes }</code>。<code>managed</code> 為 <code>false</code> 表示無結構描述。</p>
+<h3><code>conn.database</code></h3><p>目前的資料庫名稱，沒有選擇時為 <code>null</code>。請用 <code>USE</code> 切換，不要直接指定。</p>
+<h3><code>conn.end()</code> → <code>Promise&lt;void&gt;</code></h3>
+<p>等待執行中的敘述完成後關閉。同一個連線上的敘述會排隊依序執行，可以安全地同時呼叫。</p>
+
+<h2 id="params">參數綁定</h2>
+<p>值一律以 <code>?</code> 帶入，不要自行拼接字串。</p>
+<pre data-js>const conn = await IDBSQL.createConnection('shop');
+
+// 物件：欄位名稱與值
+await conn.query('INSERT INTO users SET ?', [{ name: 'Bob', age: 25 }]);
+
+// 物件陣列：大量新增，同一個交易，速度快且全有或全無
+await conn.query('INSERT INTO users SET ?', [[
+  { name: 'Cat', age: 40 },
+  { name: 'Dan', age: 17 },
+]]);
+
+// IN：陣列會自動展開
+const [rows] = await conn.query('SELECT name FROM users WHERE age IN (?)', [[25, 40]]);
+
+// 日期與物件可直接傳入
+await conn.query('UPDATE users SET created_at = ? WHERE name = ?', [new Date(), 'Bob']);
+await conn.end();</pre>
+
+<h2 id="errors">錯誤處理</h2>
+<pre data-js>const conn = await IDBSQL.createConnection('shop');
+try {
+  await conn.query("INSERT INTO users (name, age) VALUES ('Eve', 'abc')");
+} catch (e) {
+  if (e instanceof IDBSQL.SQLError) console.log(e.code, e.message, e.sql);
+}
+await conn.end();</pre>
+<p><code>e.sql</code> 是出錯的敘述，語法錯誤時沒有這個屬性。用 <code>run()</code> 時 <code>e.done</code> 是已完成的結果陣列。</p>
+<div class="w"><table><thead><tr><th>code</th><th>意義</th></tr></thead><tbody>
+<tr><td><code>ER_PARSE_ERROR</code></td><td>SQL 語法錯誤</td></tr>
+<tr><td><code>ER_NO_DB_ERROR</code>、<code>ER_BAD_DB_ERROR</code></td><td>尚未選擇資料庫、資料庫不存在</td></tr>
+<tr><td><code>ER_NO_SUCH_TABLE</code>、<code>ER_BAD_FIELD_ERROR</code></td><td>資料表、欄位不存在</td></tr>
+<tr><td><code>ER_DUP_ENTRY</code></td><td>違反主鍵或唯一索引</td></tr>
+<tr><td><code>ER_BAD_NULL_ERROR</code>、<code>ER_NO_DEFAULT_FOR_FIELD</code></td><td>NOT NULL 欄位給了 NULL、沒有提供值</td></tr>
+<tr><td><code>ER_TRUNCATED_WRONG_VALUE_FOR_FIELD</code>、<code>ER_DATA_TOO_LONG</code></td><td>值不符合型別、超過長度</td></tr>
+<tr><td><code>ER_NOT_SUPPORTED_YET</code></td><td>不支援的功能，訊息會說明替代做法</td></tr>
+<tr><td><code>ER_LOCK_WAIT_TIMEOUT</code></td><td>資料庫被其他分頁占用</td></tr>
+<tr><td><code>ER_DISK_FULL</code></td><td>超出瀏覽器的儲存空間上限</td></tr>
+</tbody></table></div>
+
+<h2 id="stmts">支援的敘述</h2>
+<h3>查詢</h3>
+<pre>SELECT [DISTINCT] 運算式 [AS 別名], ...
+FROM 表 [AS 別名]
+  [INNER | LEFT | RIGHT | CROSS] JOIN 表 ON 條件
+WHERE ... GROUP BY ... HAVING ... ORDER BY ... [ASC | DESC]
+LIMIT n [OFFSET m]</pre>
+<pre data-sql>SELECT name, age FROM users WHERE age BETWEEN 18 AND 60 ORDER BY age DESC LIMIT 10;
+SELECT age, COUNT(*) AS n FROM users GROUP BY age HAVING n &gt;= 1;
+SELECT name FROM users WHERE age = (SELECT MAX(age) FROM users);
+EXPLAIN SELECT * FROM users WHERE age &gt; 20;</pre>
+<h3>寫入</h3>
+<pre data-sql>INSERT INTO users (id, name) VALUES (100, 'Zoe'), (101, 'Yan');
+INSERT IGNORE INTO users (id, name) VALUES (100, 'Zoe');
+INSERT INTO users (id, name) VALUES (100, 'Zoe') ON DUPLICATE KEY UPDATE name = VALUES(name);
+REPLACE INTO users (id, name) VALUES (101, 'Yan2');
+UPDATE users SET age = 20 WHERE id = 100;
+DELETE FROM users WHERE id &gt;= 100 ORDER BY id LIMIT 5;</pre>
+<p>另支援 <code>INSERT ... SELECT</code> 與 <code>TRUNCATE TABLE</code>。</p>
+<h3>結構</h3>
+<pre data-sql>CREATE TABLE posts (
+  id INT AUTO_INCREMENT,
+  user_id INT NOT NULL,
+  title VARCHAR(200) NOT NULL DEFAULT '',
+  meta JSON,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_title (title),
+  KEY (user_id)
+);
+ALTER TABLE posts ADD COLUMN views INT NOT NULL DEFAULT 0, DROP INDEX uq_title;
+ALTER TABLE posts DROP COLUMN views;
+CREATE INDEX idx_user_title ON posts (user_id, title);
+DROP INDEX idx_user_title ON posts;
+ALTER TABLE posts RENAME TO articles;
+SHOW TABLES;
+DESCRIBE articles;
+SHOW INDEX FROM articles;
+SHOW CREATE TABLE articles;
+DROP TABLE IF EXISTS articles;</pre>
+<p>資料庫層級：<code>CREATE DATABASE</code>、<code>DROP DATABASE</code>、<code>USE</code>、<code>SHOW DATABASES</code>。</p>
+
+<h2 id="types">欄位型別</h2>
+<div class="w"><table><thead><tr><th>型別</th><th>實際儲存</th><th>備註</th></tr></thead><tbody>
+<tr><td>TINYINT、INT、BIGINT、BOOLEAN 等</td><td>number</td><td>小數會四捨五入。不檢查各型別的範圍；超過 2<sup>53</sup> 會失去精度，請改用 VARCHAR。</td></tr>
+<tr><td>DECIMAL、FLOAT、DOUBLE</td><td>number</td><td>DECIMAL 依小數位數四捨五入，但運算仍是浮點數。</td></tr>
+<tr><td>CHAR、VARCHAR、TEXT、ENUM</td><td>string</td><td>檢查 CHAR、VARCHAR 長度與 ENUM 選項。</td></tr>
+<tr><td>DATE、DATETIME、TIMESTAMP、TIME</td><td>string</td><td>格式如 <code>2026-12-22 10:30:00</code>，採本地時區。</td></tr>
+<tr><td>JSON</td><td>物件、陣列等</td><td>寫入時可給 JSON 字串或物件，讀出為物件。不能建立索引。</td></tr>
+<tr><td>BLOB</td><td>原樣</td><td>以參數傳入 Blob 或 ArrayBuffer。不能建立索引。</td></tr>
+</tbody></table></div>
+
+<h2 id="fns">運算子與函式</h2>
+<div class="w"><table><tbody>
+<tr><th>運算子</th><td><code>= != &lt;&gt; &lt; &lt;= &gt; &gt;= &lt;=&gt; + - * / % DIV MOD AND OR XOR NOT IN LIKE REGEXP BETWEEN IS NULL CASE EXISTS -&gt; -&gt;&gt;</code></td></tr>
+<tr><th>彙總</th><td><code>COUNT SUM AVG MIN MAX GROUP_CONCAT</code>，可加 <code>DISTINCT</code></td></tr>
+<tr><th>字串</th><td><code>CONCAT CONCAT_WS LOWER UPPER LENGTH CHAR_LENGTH SUBSTRING LEFT RIGHT TRIM LTRIM RTRIM REPLACE REVERSE REPEAT INSTR LOCATE LPAD RPAD</code></td></tr>
+<tr><th>數值</th><td><code>ABS SIGN ROUND FLOOR CEIL TRUNCATE MOD POW SQRT RAND GREATEST LEAST</code></td></tr>
+<tr><th>日期</th><td><code>NOW CURDATE CURTIME DATE TIME YEAR MONTH DAY DAYOFWEEK HOUR MINUTE SECOND DATEDIFF DATE_ADD DATE_SUB DATE_FORMAT UNIX_TIMESTAMP FROM_UNIXTIME</code>，以及 <code>日期 + INTERVAL 1 DAY</code></td></tr>
+<tr><th>條件、JSON、其他</th><td><code>IF IFNULL NULLIF COALESCE ISNULL CAST CONVERT JSON_EXTRACT JSON_UNQUOTE JSON_LENGTH UUID DATABASE VERSION</code></td></tr>
+</tbody></table></div>
+
+<h2 id="virtual"><code>_key</code> 與 <code>_value</code></h2>
+<ul>
+<li><code>_key</code>：每張表都有，是該列的 IndexedDB 主鍵。沒有主鍵欄位的表靠它定位資料列。比較時嚴格區分型別，<code>_key = 1</code> 不會符合字串鍵 <code>'1'</code>。</li>
+<li><code>_value</code>：當紀錄本身不是物件（例如直接存字串或數字的鍵值表），用它讀寫內容。</li>
+</ul>
+<pre>UPDATE keyvaluepairs SET _value = 'dark' WHERE _key = 'theme';
+INSERT INTO keyvaluepairs (_key, _value) VALUES ('lang', 'zh-TW');</pre>
+
+<h2 id="index">索引與效能</h2>
+<ul>
+<li>WHERE 裡以 AND 連接的 <code>=</code>、<code>IN</code>、<code>BETWEEN</code>、<code>&lt;</code>、<code>&gt;</code> 等條件，會自動選用主鍵或索引。每張表一次只用一個索引，其餘條件逐列過濾。</li>
+<li>含 OR、LIKE，或對欄位套用函式的條件會掃描整張表。</li>
+<li>JOIN 的等值條件使用 hash join，不需要索引。</li>
+<li>除了單表的 <code>LIMIT</code>（依主鍵排序）與 <code>COUNT(*)</code>，查詢會把符合的列載入記憶體。非常大的表請加上能用到索引的條件。</li>
+<li>大量新增請合併成一個 INSERT，或使用物件陣列；逐筆執行會慢很多。</li>
+<li>用 <code>EXPLAIN</code> 確認：<code>type</code> 為 <code>ALL</code> 是全表掃描，<code>const</code>、<code>ref</code>、<code>range</code> 則使用了 <code>key</code> 欄所示的索引。</li>
+</ul>
+
+<h2 id="diff">與 MySQL 的差異</h2>
+<div class="w"><table><thead><tr><th>項目</th><th>本工具的行為</th></tr></thead><tbody>
+<tr><td>交易</td><td>每個敘述是一個不可分割的交易，失敗會全部復原。不支援 <code>BEGIN</code>／<code>COMMIT</code>，因為 IndexedDB 的交易閒置時會自動提交。</td></tr>
+<tr><td>字串比較</td><td><code>=</code> 與排序區分大小寫；<code>LIKE</code>、<code>REGEXP</code> 不區分。</td></tr>
+<tr><td>字串與數字</td><td><code>'5' = 5</code> 成立，但 <code>'abc' = 0</code> 不成立（MySQL 會成立）。</td></tr>
+<tr><td>子查詢</td><td>可用於 <code>IN</code>、<code>EXISTS</code> 與單一值，但不能參照外層欄位，也不能放在 FROM。</td></tr>
+<tr><td>主鍵</td><td>建表後不能變更主鍵或 AUTO_INCREMENT，這是 IndexedDB 的限制。</td></tr>
+<tr><td>不支援</td><td><code>UNION</code>、<code>USING</code>、視窗函式、<code>WITH</code>、<code>MODIFY</code>／<code>CHANGE COLUMN</code>、外來鍵、檢視表、觸發程序、預存程序、使用者權限、跨資料庫查詢、多表 UPDATE／DELETE</td></tr>
+</tbody></table></div>
+</main>
+</body>
+</html>
