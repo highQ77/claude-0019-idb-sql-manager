@@ -93,9 +93,10 @@ await conn.query('INSERT INTO users SET ?', [[
 
 ## 支援的 SQL
 
-- **查詢**：`SELECT`、`JOIN`、`GROUP BY`、`HAVING`、`ORDER BY`、`LIMIT`、子查詢、`EXPLAIN`
+- **查詢**：`SELECT`、`JOIN`（含 `USING`、`NATURAL`）、`GROUP BY`、`HAVING`、`ORDER BY`、`LIMIT`、`UNION`／`INTERSECT`／`EXCEPT`、`WITH`（含 `RECURSIVE`）、視窗函式、子查詢（含相關子查詢與 `FROM` 子查詢）、`EXPLAIN`
 - **寫入**：`INSERT`（含 `IGNORE`、`ON DUPLICATE KEY UPDATE`、`INSERT ... SELECT`）、`REPLACE`、`UPDATE`、`DELETE`、`TRUNCATE`
 - **結構**：`CREATE`／`ALTER`／`DROP TABLE`、`CREATE`／`DROP INDEX`、`CREATE`／`DROP DATABASE`、`USE`、`SHOW`、`DESCRIBE`
+- **條件約束**：`PRIMARY KEY`、`UNIQUE`、`NOT NULL`、`CHECK`、`FOREIGN KEY`（含 `CASCADE`、`SET NULL`）
 
 型別、函式與錯誤代碼的完整清單見 [help.html](help.html)。
 
@@ -103,7 +104,8 @@ await conn.query('INSERT INTO users SET ?', [[
 
 - **交易**：每個敘述各自是一個不可分割的交易，不支援 `BEGIN`／`COMMIT`。
 - **字串比較**：`=` 區分大小寫，`LIKE` 不區分。
-- **不支援**：`UNION`、`WITH`、視窗函式、外來鍵、檢視表、觸發程序，以及參照外層欄位或放在 `FROM` 的子查詢。
+- **外來鍵與 CHECK**：由函式庫在寫入時檢查。其他程式以原生 IndexedDB API 寫入時不受保護。
+- **不支援**：檢視表、觸發程序、預存程序、多表 `UPDATE`／`DELETE`、跨資料庫查詢。
 - **版本號**：變更資料表結構會讓 IndexedDB 版本號加 1。若你的程式以固定版本號開啟同一個資料庫，可能因此出現 `VersionError`。
 - **既有的 object store**：可以直接查詢，但沒有欄位定義，欄位由資料推斷，寫入時也不檢查型別。
 - **備份**：二進位值（Blob、ArrayBuffer）無法匯出，會變成 NULL。

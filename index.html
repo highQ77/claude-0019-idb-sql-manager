@@ -366,9 +366,11 @@ const VIEWS = {
         if (s.table && !Array.isArray(j)) throw new Error('匯入資料表需要物件陣列的 JSON');
         const have = await tables(), miss = Object.keys(map).filter(t => !have.includes(t));
         if (miss.length) throw new Error(`資料表不存在，請先建立：${miss.join('、')}`);
+        if (!s.table) await conn.query('SET FOREIGN_KEY_CHECKS = 0'); // 多張表不一定依父子順序排列
         for (const t in map) if (map[t].length) n += (await conn.query(`INSERT INTO ${Q(t)} SET ?`, [map[t]]))[0].affectedRows;
         flash = say(`匯入成功，新增了 ${n} 筆資料。`); go({ db: s.db, table: s.table });
       } catch (e) { flash = say((e.done?.length ? `前 ${e.done.length} 個敘述已執行，之後失敗：\n` : '') + (e.code ? errText(e) : e.message), 'err'); render(); }
+      finally { await conn.query('SET FOREIGN_KEY_CHECKS = 1'); }
     }, h('p', {}, s.table ? '接受 .json（物件陣列）或 .sql。' : '接受 .sql，或本工具匯出的 .json（資料表須已存在）。'), h('div', { className: 'row' }, h('input', { type: 'file', name: 'file', accept: '.sql,.json', required: true, 'aria-label': '檔案' }), Go('匯入'))));
   },
 
@@ -474,6 +476,7 @@ async function doExport(s, ts, fmt) {
       L.push((await conn.run('SHOW CREATE TABLE ' + Q(t)))[0].matrix[0][1] + ';\n');
       for (let i = 0; i < r.m.length; i += 200) L.push(`INSERT INTO ${Q(t)} (${r.n.map(Q).join(', ')}) VALUES\n${r.m.slice(i, i + 200).map(x => `(${x.map(E).join(', ')})`).join(',\n')};\n`);
     }
+    if (L.some(x => /^  CONSTRAINT .* FOREIGN KEY /m.test(x))) { L.splice(1, 0, 'SET FOREIGN_KEY_CHECKS = 0;\n'); L.push('SET FOREIGN_KEY_CHECKS = 1;\n'); } // 匯入時父表可能比子表晚建立
     body = L.join('\n');
   }
   if (bin) warn.push(`${bin} 個二進位值無法匯出，已改為 NULL。`);

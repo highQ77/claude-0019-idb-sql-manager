@@ -68,8 +68,8 @@ h3 code{font-size:14px}
 
 <h2 id="io">匯出與匯入</h2>
 <div class="w"><table><thead><tr><th>格式</th><th>匯出</th><th>匯入</th><th>說明</th></tr></thead><tbody>
-<tr><td>SQL</td><td>資料庫、資料表</td><td>可</td><td>包含建表語法與資料。匯入時若資料表已存在會失敗，請先刪除或改名。</td></tr>
-<tr><td>JSON</td><td>資料庫、資料表</td><td>可</td><td>資料表為物件陣列；資料庫為 <code>{"表名": [...]}</code>。匯入前資料表必須已存在。</td></tr>
+<tr><td>SQL</td><td>資料庫、資料表</td><td>可</td><td>包含建表語法與資料。匯入時若資料表已存在會失敗，請先刪除或改名。含外來鍵時，檔案會在匯入期間停用外來鍵檢查。</td></tr>
+<tr><td>JSON</td><td>資料庫、資料表</td><td>可</td><td>資料表為物件陣列；資料庫為 <code>{"表名": [...]}</code>。匯入前資料表必須已存在。匯入整個資料庫時不檢查外來鍵。</td></tr>
 <tr><td>CSV</td><td>資料表</td><td>不可</td><td>UTF-8 含 BOM，可直接用 Excel 開啟。</td></tr>
 </tbody></table></div>
 <p>二進位值無法匯出，會改為 NULL 並提示。無結構描述的表匯出成 SQL 時會附上推斷出的欄位型別，匯入後就成為有欄位定義的表，日期物件會變成字串。</p>
@@ -174,7 +174,7 @@ await conn.end();</pre>
 { sql, type, ms, result }                 // 其他</pre>
 <p><code>matrix</code> 是二維陣列。JOIN 結果有同名欄位時，<code>rows</code> 物件只會留下最後一個，<code>matrix</code> 則完整保留。</p>
 <h3><code>conn.describe(table)</code> → <code>Promise&lt;object&gt;</code></h3>
-<p>回傳 <code>{ name, managed, keyPath, auto, columns, indexes }</code>。<code>managed</code> 為 <code>false</code> 表示無結構描述。</p>
+<p>回傳 <code>{ name, managed, keyPath, auto, columns, indexes, foreignKeys, checks }</code>。<code>managed</code> 為 <code>false</code> 表示無結構描述。</p>
 <h3><code>conn.database</code></h3><p>目前的資料庫名稱，沒有選擇時為 <code>null</code>。請用 <code>USE</code> 切換，不要直接指定。</p>
 <h3><code>conn.end()</code> → <code>Promise&lt;void&gt;</code></h3>
 <p>等待執行中的敘述完成後關閉。同一個連線上的敘述會排隊依序執行，可以安全地同時呼叫。</p>
@@ -215,6 +215,10 @@ await conn.end();</pre>
 <tr><td><code>ER_DUP_ENTRY</code></td><td>違反主鍵或唯一索引</td></tr>
 <tr><td><code>ER_BAD_NULL_ERROR</code>、<code>ER_NO_DEFAULT_FOR_FIELD</code></td><td>NOT NULL 欄位給了 NULL、沒有提供值</td></tr>
 <tr><td><code>ER_TRUNCATED_WRONG_VALUE_FOR_FIELD</code>、<code>ER_DATA_TOO_LONG</code></td><td>值不符合型別、超過長度</td></tr>
+<tr><td><code>ER_NO_REFERENCED_ROW_2</code></td><td>外來鍵找不到對應的父列</td></tr>
+<tr><td><code>ER_ROW_IS_REFERENCED_2</code></td><td>要刪除或更新的列仍被其他表參照</td></tr>
+<tr><td><code>ER_CHECK_CONSTRAINT_VIOLATED</code></td><td>違反 CHECK 條件</td></tr>
+<tr><td><code>ER_WARN_DATA_OUT_OF_RANGE</code></td><td>UNSIGNED 欄位寫入負數</td></tr>
 <tr><td><code>ER_NOT_SUPPORTED_YET</code></td><td>不支援的功能，訊息會說明替代做法</td></tr>
 <tr><td><code>ER_LOCK_WAIT_TIMEOUT</code></td><td>資料庫被其他分頁占用</td></tr>
 <tr><td><code>ER_DISK_FULL</code></td><td>超出瀏覽器的儲存空間上限</td></tr>
@@ -224,13 +228,28 @@ await conn.end();</pre>
 <h3>查詢</h3>
 <pre>SELECT [DISTINCT] 運算式 [AS 別名], ...
 FROM 表 [AS 別名]
-  [INNER | LEFT | RIGHT | CROSS] JOIN 表 ON 條件
-WHERE ... GROUP BY ... HAVING ... ORDER BY ... [ASC | DESC]
+  [INNER | LEFT | RIGHT | CROSS] JOIN 表 {ON 條件 | USING (欄位, ...)}
+  NATURAL [LEFT | RIGHT] JOIN 表
+WHERE ... GROUP BY ... HAVING ... WINDOW ...
+[{UNION | INTERSECT | EXCEPT} [ALL] SELECT ...]
+ORDER BY ... [ASC | DESC]
 LIMIT n [OFFSET m]</pre>
 <pre data-sql>SELECT name, age FROM users WHERE age BETWEEN 18 AND 60 ORDER BY age DESC LIMIT 10;
 SELECT age, COUNT(*) AS n FROM users GROUP BY age HAVING n &gt;= 1;
 SELECT name FROM users WHERE age = (SELECT MAX(age) FROM users);
 EXPLAIN SELECT * FROM users WHERE age &gt; 20;</pre>
+<p><code>FROM</code> 可以放子查詢（必須取別名），子查詢也可以參照外層的欄位：</p>
+<pre data-sql>SELECT t.age, t.n FROM (SELECT age, COUNT(*) AS n FROM users GROUP BY age) t WHERE t.n &gt;= 1;
+SELECT name FROM users u WHERE NOT EXISTS (SELECT 1 FROM users x WHERE x.age &gt; u.age);
+SELECT name FROM users WHERE age &lt; 30 UNION SELECT name FROM users WHERE age &gt; 60 ORDER BY name;</pre>
+<h3>WITH 與視窗函式</h3>
+<pre data-sql>WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i &lt; 5) SELECT i FROM n;
+SELECT name, age, RANK() OVER (ORDER BY age DESC) AS r, SUM(age) OVER (ORDER BY id) AS running FROM users;</pre>
+<ul>
+<li>遞迴 CTE 最多 1000 層，超過會拋出 <code>ER_CTE_MAX_RECURSION_DEPTH</code>。</li>
+<li>視窗函式只能用在 SELECT 清單與 ORDER BY。要以結果篩選，請放進 FROM 子查詢。</li>
+<li>視窗範圍支援 <code>ROWS</code>；<code>RANGE</code> 只能用 <code>UNBOUNDED</code> 與 <code>CURRENT ROW</code>。</li>
+</ul>
 <h3>寫入</h3>
 <pre data-sql>INSERT INTO users (id, name) VALUES (100, 'Zoe'), (101, 'Yan');
 INSERT IGNORE INTO users (id, name) VALUES (100, 'Zoe');
@@ -251,6 +270,9 @@ DELETE FROM users WHERE id &gt;= 100 ORDER BY id LIMIT 5;</pre>
 );
 ALTER TABLE posts ADD COLUMN views INT NOT NULL DEFAULT 0, DROP INDEX uq_title;
 ALTER TABLE posts DROP COLUMN views;
+ALTER TABLE posts MODIFY title VARCHAR(300) NOT NULL AFTER id;
+ALTER TABLE posts CHANGE meta extra JSON;
+ALTER TABLE posts RENAME COLUMN extra TO meta;
 CREATE INDEX idx_user_title ON posts (user_id, title);
 DROP INDEX idx_user_title ON posts;
 ALTER TABLE posts RENAME TO articles;
@@ -259,11 +281,31 @@ DESCRIBE articles;
 SHOW INDEX FROM articles;
 SHOW CREATE TABLE articles;
 DROP TABLE IF EXISTS articles;</pre>
+<p><code>MODIFY</code> 與 <code>CHANGE</code> 會取代整個欄位定義，並轉換既有資料；任何一筆無法轉換就整個取消。主鍵欄位要保留 <code>AUTO_INCREMENT</code> 必須重寫一次。修改主鍵欄位會重建整張表，資料量大時較慢。</p>
+<h3 id="fk">外來鍵與 CHECK</h3>
+<pre data-sql>CREATE TABLE teams (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(50) NOT NULL);
+CREATE TABLE members (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  team_id INT,
+  score INT CHECK (score &gt;= 0),
+  CONSTRAINT fk_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+ALTER TABLE members DROP FOREIGN KEY fk_team;
+ALTER TABLE members ADD CONSTRAINT fk_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE SET NULL;
+DROP TABLE members, teams;</pre>
+<ul>
+<li>可用的動作：<code>RESTRICT</code>、<code>NO ACTION</code>（預設）、<code>CASCADE</code>、<code>SET NULL</code>。連鎖動作與原本的敘述在同一個交易內，失敗會全部復原。</li>
+<li>被參照的欄位必須是主鍵或 UNIQUE 索引，兩邊型別要相容。子表欄位沒有索引時會自動建立。</li>
+<li>外來鍵的任一欄位為 NULL 時不檢查。</li>
+<li><code>RESTRICT</code> 在敘述結束時才檢查，比 InnoDB 逐列檢查寬鬆：同一個敘述內先違反、後來又符合的寫入會成功。</li>
+<li><code>SET FOREIGN_KEY_CHECKS = 0</code> 會停用這個連線的檢查與連鎖動作；重新啟用時不會回頭檢查既有資料。</li>
+<li>只有透過 <code>idb-sql</code> 寫入才會檢查，用原生 IndexedDB API 寫入不受保護。沒有欄位定義的表不能使用外來鍵與 CHECK。</li>
+</ul>
 <p>資料庫層級：<code>CREATE DATABASE</code>、<code>DROP DATABASE</code>、<code>USE</code>、<code>SHOW DATABASES</code>。</p>
 
 <h2 id="types">欄位型別</h2>
 <div class="w"><table><thead><tr><th>型別</th><th>實際儲存</th><th>備註</th></tr></thead><tbody>
-<tr><td>TINYINT、INT、BIGINT、BOOLEAN 等</td><td>number</td><td>小數會四捨五入。不檢查各型別的範圍；超過 2<sup>53</sup> 會失去精度，請改用 VARCHAR。</td></tr>
+<tr><td>TINYINT、INT、BIGINT、BOOLEAN 等</td><td>number</td><td>小數會四捨五入。除了 <code>UNSIGNED</code> 不可為負數，不檢查各型別的範圍；超過 2<sup>53</sup> 會失去精度，請改用 VARCHAR。</td></tr>
 <tr><td>DECIMAL、FLOAT、DOUBLE</td><td>number</td><td>DECIMAL 依小數位數四捨五入，但運算仍是浮點數。</td></tr>
 <tr><td>CHAR、VARCHAR、TEXT、ENUM</td><td>string</td><td>檢查 CHAR、VARCHAR 長度與 ENUM 選項。</td></tr>
 <tr><td>DATE、DATETIME、TIMESTAMP、TIME</td><td>string</td><td>格式如 <code>2026-12-22 10:30:00</code>，採本地時區。</td></tr>
@@ -275,6 +317,7 @@ DROP TABLE IF EXISTS articles;</pre>
 <div class="w"><table><tbody>
 <tr><th>運算子</th><td><code>= != &lt;&gt; &lt; &lt;= &gt; &gt;= &lt;=&gt; + - * / % DIV MOD AND OR XOR NOT IN LIKE REGEXP BETWEEN IS NULL CASE EXISTS -&gt; -&gt;&gt;</code></td></tr>
 <tr><th>彙總</th><td><code>COUNT SUM AVG MIN MAX GROUP_CONCAT</code>，可加 <code>DISTINCT</code></td></tr>
+<tr><th>視窗</th><td><code>ROW_NUMBER RANK DENSE_RANK PERCENT_RANK CUME_DIST NTILE LAG LEAD FIRST_VALUE LAST_VALUE NTH_VALUE</code>，以及 <code>GROUP_CONCAT</code> 以外的彙總函式</td></tr>
 <tr><th>字串</th><td><code>CONCAT CONCAT_WS LOWER UPPER LENGTH CHAR_LENGTH SUBSTRING LEFT RIGHT TRIM LTRIM RTRIM REPLACE REVERSE REPEAT INSTR LOCATE LPAD RPAD</code></td></tr>
 <tr><th>數值</th><td><code>ABS SIGN ROUND FLOOR CEIL TRUNCATE MOD POW SQRT RAND GREATEST LEAST</code></td></tr>
 <tr><th>日期</th><td><code>NOW CURDATE CURTIME DATE TIME YEAR MONTH DAY DAYOFWEEK HOUR MINUTE SECOND DATEDIFF DATE_ADD DATE_SUB DATE_FORMAT UNIX_TIMESTAMP FROM_UNIXTIME</code>，以及 <code>日期 + INTERVAL 1 DAY</code></td></tr>
@@ -292,6 +335,7 @@ INSERT INTO keyvaluepairs (_key, _value) VALUES ('lang', 'zh-TW');</pre>
 <h2 id="index">索引與效能</h2>
 <ul>
 <li>WHERE 裡以 AND 連接的 <code>=</code>、<code>IN</code>、<code>BETWEEN</code>、<code>&lt;</code>、<code>&gt;</code> 等條件，會自動選用主鍵或索引。每張表一次只用一個索引，其餘條件逐列過濾。</li>
+<li>相關子查詢若含有 <code>內層欄位 = 外層欄位</code> 的條件，會以雜湊查找；否則外層每一列都要掃描內層一次。</li>
 <li>含 OR、LIKE，或對欄位套用函式的條件會掃描整張表。</li>
 <li>JOIN 的等值條件使用 hash join，不需要索引。</li>
 <li>除了單表的 <code>LIMIT</code>（依主鍵排序）與 <code>COUNT(*)</code>，查詢會把符合的列載入記憶體。非常大的表請加上能用到索引的條件。</li>
@@ -302,11 +346,11 @@ INSERT INTO keyvaluepairs (_key, _value) VALUES ('lang', 'zh-TW');</pre>
 <h2 id="diff">與 MySQL 的差異</h2>
 <div class="w"><table><thead><tr><th>項目</th><th>本工具的行為</th></tr></thead><tbody>
 <tr><td>交易</td><td>每個敘述是一個不可分割的交易，失敗會全部復原。不支援 <code>BEGIN</code>／<code>COMMIT</code>，因為 IndexedDB 的交易閒置時會自動提交。</td></tr>
-<tr><td>字串比較</td><td><code>=</code> 與排序區分大小寫；<code>LIKE</code>、<code>REGEXP</code> 不區分。</td></tr>
+<tr><td>字串比較</td><td><code>=</code> 與排序區分大小寫；<code>LIKE</code>、<code>REGEXP</code> 不區分，加上 <code>BINARY</code> 則區分，例如 <code>name LIKE BINARY 'A%'</code>。</td></tr>
 <tr><td>字串與數字</td><td><code>'5' = 5</code> 成立，但 <code>'abc' = 0</code> 不成立（MySQL 會成立）。</td></tr>
-<tr><td>子查詢</td><td>可用於 <code>IN</code>、<code>EXISTS</code> 與單一值，但不能參照外層欄位，也不能放在 FROM。</td></tr>
-<tr><td>主鍵</td><td>建表後不能變更主鍵或 AUTO_INCREMENT，這是 IndexedDB 的限制。</td></tr>
-<tr><td>不支援</td><td><code>UNION</code>、<code>USING</code>、視窗函式、<code>WITH</code>、<code>MODIFY</code>／<code>CHANGE COLUMN</code>、外來鍵、檢視表、觸發程序、預存程序、使用者權限、跨資料庫查詢、多表 UPDATE／DELETE</td></tr>
+<tr><td>子查詢</td><td>可用於 <code>IN</code>、<code>EXISTS</code>、單一值與 FROM。FROM 裡的子查詢不能參照外層欄位；不支援 <code>ANY</code>／<code>ALL</code>。</td></tr>
+<tr><td>主鍵</td><td>建表後可用 <code>MODIFY</code>／<code>CHANGE</code> 改主鍵欄位的名稱、型別與 AUTO_INCREMENT，但不能新增、移除主鍵或改用其他欄位。</td></tr>
+<tr><td>不支援</td><td>檢視表、觸發程序、預存程序、使用者權限、跨資料庫查詢、多表 UPDATE／DELETE</td></tr>
 </tbody></table></div>
 </main>
 </body>

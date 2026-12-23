@@ -21,7 +21,7 @@
  * 與 MySQL 不同之處：
  *   - 每個敘述各自是一個不可分割的交易；不支援跨敘述的 BEGIN / COMMIT。
  *   - `=` 比較字串時區分大小寫，LIKE 不區分。非數字字串不會等於 0。
- *   - 子查詢不可參照外層查詢的欄位。沒有外來鍵、檢視表、觸發程序、使用者權限。
+ *   - 外來鍵由本函式庫在寫入時檢查；用原生 API 寫入不受保護。沒有檢視表、觸發程序、使用者權限。
  *   - 虛擬欄位 `_key` 是該列的 IndexedDB 主鍵，比較時嚴格區分型別。
  */
 (function (global) {
@@ -97,6 +97,9 @@ function tokenize(src) {
 const RESERVED = new Set(('SELECT FROM WHERE GROUP BY HAVING ORDER LIMIT OFFSET JOIN INNER LEFT RIGHT OUTER CROSS ON USING AS AND OR XOR NOT IN IS ' +
   'NULL LIKE REGEXP RLIKE BETWEEN CASE WHEN THEN ELSE END DISTINCT INSERT INTO VALUES UPDATE SET DELETE CREATE DROP ALTER TABLE ' +
   'UNION ASC DESC DIV MOD EXISTS TRUE FALSE').split(' '));
+/** 不可直接當別名（仍可當欄位名稱，或寫成 AS 別名） */
+const NOALIAS = new Set([...RESERVED, 'NATURAL', 'WITH', 'INTERSECT', 'EXCEPT', 'WINDOW', 'OVER']);
+const WINFN = new Set(['ROW_NUMBER', 'RANK', 'DENSE_RANK', 'PERCENT_RANK', 'CUME_DIST', 'NTILE', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE', 'NTH_VALUE']);
 const AGGS = new Set(['COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'GROUP_CONCAT']);
 const INT = new Set(['TINYINT', 'SMALLINT', 'MEDIUMINT', 'INT', 'INTEGER', 'BIGINT', 'BOOL', 'BOOLEAN', 'YEAR', 'BIT']);
 const REAL = new Set(['FLOAT', 'DOUBLE', 'REAL', 'DECIMAL', 'NUMERIC', 'DEC']);
@@ -159,10 +162,15 @@ class Parser {
   }
 
   statement() {
-    if (this.isKw('SELECT')) return this.select();
-    if (this.isOp('(')) unsupported('不支援以括號開頭的查詢');
+    if (this.isKw('WITH')) {
+      const w = this.withClause();
+      if (!this.isKw('UPDATE', 'DELETE')) return this.query(w);
+      return { ...this.statement(), with: w };
+    }
+    if (this.isQuery()) return this.query();
+    if (this.kw('SET')) return this.setVar();
     if (this.kw('EXPLAIN')) {
-      if (!this.isKw('SELECT', 'UPDATE', 'DELETE')) return { t: 'describe', table: this.tableName() };
+      if (!this.isKw('SELECT', 'UPDATE', 'DELETE', 'WITH') && !this.isOp('(')) return { t: 'describe', table: this.tableName() };
       return { t: 'explain', q: this.statement() };
     }
     if (this.kw('INSERT')) return this.insert(false);
@@ -199,18 +207,78 @@ class Parser {
     if (!Number.isInteger(v) || v < 0) fail('ER_PARSE_ERROR', 'LIMIT / OFFSET 必須是非負整數');
     return v;
   }
-  tableRef() {
-    if (this.isOp('(')) unsupported('不支援 FROM 裡的子查詢');
-    const name = this.tableName();
+  tableRef(from = false) {
+    let sub = null, name = null;
+    if (this.isOp('(')) {
+      if (!from || !this.isQuery()) unsupported(from ? '不支援用括號包住 JOIN' : '此處不可使用子查詢');
+      sub = this.parens(() => this.query());
+    } else name = this.tableName();
     let alias = name;
+    const full = this.isKw('FULL') && ['JOIN', 'OUTER'].includes(this.peek().u); // FULL JOIN 的 FULL 不是別名
     if (this.kw('AS')) alias = this.ident();
-    else if (this.tok.t === 'qid' || (this.tok.t === 'id' && !RESERVED.has(this.tok.u))) alias = this.ident();
-    return { name, alias };
+    else if (this.tok.t === 'qid' || (this.tok.t === 'id' && !NOALIAS.has(this.tok.u) && !full)) alias = this.ident();
+    if (!sub) return { ref: true, name, alias };
+    if (!alias) fail('ER_DERIVED_MUST_HAVE_ALIAS', 'FROM 裡的子查詢必須取別名');
+    return { sub, alias, cols: this.isOp('(') ? this.parens(() => this.list(() => this.ident())) : null };
+  }
+
+  /** 目前位置是否為查詢的開頭，例如 SELECT、WITH、((SELECT */
+  isQuery() {
+    let i = 0;
+    while (this.peek(i).t === 'op' && this.peek(i).v === '(') i++;
+    const t = this.peek(i);
+    return t.t === 'id' && (t.u === 'SELECT' || (t.u === 'WITH' && i > 0));
+  }
+  /** 括號內若是查詢則解析它；((SELECT 1) + 1) 這種運算式會退回並回傳 null */
+  subquery() {
+    if (this.isKw('SELECT', 'WITH')) return this.query();
+    if (!this.isQuery()) return null;
+    const { p, pi } = this;
+    try { const q = this.query(); if (this.isOp(')')) return q; } catch { /* 改以運算式解析 */ }
+    this.p = p; this.pi = pi; return null;
+  }
+  withClause() {
+    this.needKw('WITH');
+    const recursive = this.kw('RECURSIVE');
+    return this.list(() => {
+      const name = this.ident(), cols = this.isOp('(') ? this.parens(() => this.list(() => this.ident())) : null;
+      this.needKw('AS');
+      return { name, cols, recursive, q: this.parens(() => this.query()) };
+    });
+  }
+  /** [WITH ...] 查詢 [UNION | INTERSECT | EXCEPT 查詢]... [ORDER BY] [LIMIT] */
+  query(w = this.isKw('WITH') ? this.withClause() : null) {
+    const set = (op, a, b, all) => ({ t: 'select', setop: { op, a, b, all }, order: [], limit: null, offset: 0 });
+    const term = () => this.isOp('(') ? { ...this.parens(() => this.query()), paren: true } : this.select();
+    const all = () => { if (this.kw('ALL')) return true; this.kw('DISTINCT'); return false; };
+    const inter = () => { let a = term(); while (this.kw('INTERSECT')) { const f = all(); a = set('INTERSECT', a, term(), f); } return a; };
+    let q = inter();
+    while (this.isKw('UNION', 'EXCEPT')) { const op = this.tok.u; this.p++; const f = all(); q = set(op, q, inter(), f); }
+    if (q.paren && (w || this.isKw('ORDER', 'LIMIT'))) q = set('UNION', q, null, true);
+    if (this.kw('ORDER', 'BY')) q.order = this.orderList();
+    if (this.kw('LIMIT')) {
+      q.limit = this.limitNum();
+      if (this.op(',')) { q.offset = q.limit; q.limit = this.limitNum(); }
+      else if (this.kw('OFFSET')) q.offset = this.limitNum();
+    }
+    if (w) q.with = w;
+    return q;
+  }
+  setVar() {
+    this.kw('SESSION');
+    const name = this.ident().toUpperCase();
+    if (name !== 'FOREIGN_KEY_CHECKS') unsupported(`不支援設定 ${name}，SET 只能用於 FOREIGN_KEY_CHECKS`);
+    this.needOp('=');
+    if (this.kw('ON') || this.kw('DEFAULT')) return { t: 'set', on: true };
+    if (this.kw('OFF')) return { t: 'set', on: false };
+    const v = evalConst(this.expr());
+    if (![0, 1, true, false, '0', '1'].includes(v)) fail('ER_WRONG_VALUE_FOR_VAR', 'FOREIGN_KEY_CHECKS 只能是 0 或 1');
+    return { t: 'set', on: truth(v) };
   }
 
   select() {
     this.needKw('SELECT');
-    const q = { t: 'select', distinct: this.kw('DISTINCT'), items: [], from: null, joins: [], where: null, group: [], having: null, order: [], limit: null, offset: 0 };
+    const q = { t: 'select', windows: new Map(), distinct: this.kw('DISTINCT'), items: [], from: null, joins: [], where: null, group: [], having: null, order: [], limit: null, offset: 0 };
     q.items = this.list(() => {
       if (this.op('*')) return { star: true };
       const a = this.tok, b = this.peek(1), c = this.peek(2);
@@ -218,20 +286,23 @@ class Parser {
       const s = a.s, e = this.expr();
       let name = e.t === 'col' ? e.n : this.src.slice(s, this.toks[this.p - 1].e), alias = null;
       if (this.kw('AS')) alias = this.tok.t === 'str' ? (this.p++, this.toks[this.p - 1].v) : this.ident();
-      else if (this.tok.t === 'qid' || this.tok.t === 'str' || (this.tok.t === 'id' && !RESERVED.has(this.tok.u))) { alias = this.tok.v; this.p++; }
+      else if (this.tok.t === 'qid' || this.tok.t === 'str' || (this.tok.t === 'id' && !NOALIAS.has(this.tok.u))) { alias = this.tok.v; this.p++; }
       return { e, name: alias ?? name, alias };
     });
     if (this.kw('FROM')) {
-      q.from = this.tableRef();
+      q.from = this.tableRef(true);
       for (;;) {
         let type = 'inner';
-        if (this.op(',')) { q.joins.push({ type, table: this.tableRef(), on: null }); continue; }
+        if (this.op(',')) { q.joins.push({ type, table: this.tableRef(true), on: null }); continue; }
+        if (this.isKw('FULL') && ['JOIN', 'OUTER'].includes(this.peek().u)) unsupported('不支援 FULL JOIN（MySQL 也沒有），請改用 LEFT JOIN 與 RIGHT JOIN 的 UNION');
+        const natural = this.kw('NATURAL');
         if (this.isKw('LEFT', 'RIGHT')) { type = this.tok.u.toLowerCase(); this.p++; this.kw('OUTER'); this.needKw('JOIN'); }
         else if (this.kw('INNER') || this.kw('CROSS')) this.needKw('JOIN');
-        else if (!this.kw('JOIN')) break;
-        const j = { type, table: this.tableRef(), on: null };
+        else if (!this.kw('JOIN')) { if (natural) this.err(); break; }
+        const j = { type, table: this.tableRef(true), on: null, natural };
+        if (natural) { q.joins.push(j); continue; }
         if (this.kw('ON')) j.on = this.expr();
-        else if (this.isKw('USING')) unsupported('不支援 USING，請改用 ON a.x = b.x');
+        else if (this.kw('USING')) j.using = this.parens(() => this.list(() => this.ident()));
         else if (type !== 'inner') this.err();
         q.joins.push(j);
       }
@@ -239,14 +310,33 @@ class Parser {
     if (this.kw('WHERE')) q.where = this.expr();
     if (this.kw('GROUP', 'BY')) q.group = this.list(() => this.expr());
     if (this.kw('HAVING')) q.having = this.expr();
-    if (this.kw('ORDER', 'BY')) q.order = this.orderList();
-    if (this.kw('LIMIT')) {
-      q.limit = this.limitNum();
-      if (this.op(',')) { q.offset = q.limit; q.limit = this.limitNum(); }
-      else if (this.kw('OFFSET')) q.offset = this.limitNum();
-    }
-    if (this.isKw('UNION')) unsupported('不支援 UNION');
+    if (this.kw('WINDOW')) this.list(() => { const n = this.ident(); this.needKw('AS'); q.windows.set(n, this.windowSpec()); });
     return q;
+  }
+  windowSpec() { // ([基底視窗] [PARTITION BY ...] [ORDER BY ...] [ROWS | RANGE ...])
+    return this.parens(() => {
+      const w = { base: null, part: [], order: [], frame: null };
+      if (this.tok.t === 'qid' || (this.tok.t === 'id' && !['PARTITION', 'ORDER', 'ROWS', 'RANGE', 'GROUPS'].includes(this.tok.u))) w.base = this.ident();
+      if (this.kw('PARTITION', 'BY')) w.part = this.list(() => this.expr());
+      if (this.kw('ORDER', 'BY')) w.order = this.orderList();
+      if (this.isKw('GROUPS')) unsupported('不支援 GROUPS 視窗範圍');
+      if (this.isKw('ROWS', 'RANGE')) {
+        const rows = this.tok.u === 'ROWS'; this.p++;
+        const bound = () => {
+          if (this.kw('CURRENT', 'ROW')) return 0;
+          if (!rows && !this.isKw('UNBOUNDED')) unsupported('RANGE 只支援 UNBOUNDED 與 CURRENT ROW，請改用 ROWS');
+          const n = this.kw('UNBOUNDED') ? Infinity : this.limitNum();
+          if (this.kw('PRECEDING')) return -n;
+          this.needKw('FOLLOWING'); return n;
+        };
+        const between = this.kw('BETWEEN'), lo = bound();
+        let hi = 0;
+        if (between) { this.needKw('AND'); hi = bound(); }
+        if (lo === Infinity || hi === -Infinity || lo > hi) fail('ER_WINDOW_FRAME_ILLEGAL', '視窗範圍的起點不可晚於終點');
+        w.frame = { rows, lo, hi };
+      }
+      return w;
+    });
   }
 
   assignments() {
@@ -269,8 +359,8 @@ class Parser {
         q.cols = a.map(x => x.path.join('.')); q.rows = [a.map(x => x.e)];
       }
     } else {
-      if (this.isOp('(')) q.cols = this.parens(() => this.isOp(')') ? [] : this.list(() => this.ident()));
-      if (this.isKw('SELECT')) q.sel = this.select();
+      if (this.isOp('(') && !this.isQuery()) q.cols = this.parens(() => this.isOp(')') ? [] : this.list(() => this.ident()));
+      if (this.isKw('WITH') || this.isQuery()) q.sel = this.query();
       else {
         if (!this.kw('VALUES')) this.needKw('VALUE');
         q.rows = this.list(() => this.parens(() => this.isOp(')') ? [] : this.list(() => this.kw('DEFAULT') ? { t: 'default' } : this.expr())));
@@ -315,6 +405,44 @@ class Parser {
     const name = this.isOp('(') ? null : this.ident(), cols = this.idxCols();
     return { name: name ?? cols.join('_'), cols, unique };
   }
+  /** CHECK 之後的部分；運算式以原始文字保存 */
+  checkDef(name) {
+    this.needOp('(');
+    const s = this.tok.s, pi = this.pi; this.expr();
+    if (this.pi !== pi) fail('ER_WRONG_ARGUMENTS', 'CHECK 不可使用 ? 參數');
+    const expr = this.src.slice(s, this.toks[this.p - 1].e);
+    this.needOp(')');
+    const off = this.kw('NOT', 'ENFORCED'); if (!off) this.kw('ENFORCED');
+    return { name, expr, enforced: !off };
+  }
+  /** REFERENCES 父表 (欄位) [ON DELETE ...] [ON UPDATE ...] */
+  refDef(name, cols) {
+    this.needKw('REFERENCES');
+    const f = { name, cols, ref: this.tableName(), refCols: this.idxCols(), onDelete: 'NO ACTION', onUpdate: 'NO ACTION' };
+    if (f.refCols.length !== cols.length) fail('ER_WRONG_FK_DEF', '外來鍵與參照欄位的數量不同');
+    if (this.kw('MATCH')) this.ident();
+    while (this.kw('ON')) {
+      const k = this.kw('DELETE') ? 'onDelete' : (this.needKw('UPDATE'), 'onUpdate');
+      if (this.kw('SET', 'DEFAULT')) unsupported('不支援 SET DEFAULT（InnoDB 也不支援）');
+      f[k] = this.kw('CASCADE') ? 'CASCADE' : this.kw('SET', 'NULL') ? 'SET NULL' : this.kw('RESTRICT') ? 'RESTRICT' : (this.needKw('NO', 'ACTION'), 'NO ACTION');
+    }
+    return f;
+  }
+  /** [CONSTRAINT [名稱]] FOREIGN KEY | CHECK | PRIMARY KEY | UNIQUE；都不是則回傳 null */
+  constraintDef() {
+    const named = this.kw('CONSTRAINT');
+    const name = named && !this.isKw('FOREIGN', 'CHECK', 'PRIMARY', 'UNIQUE') ? this.ident() : null;
+    if (this.kw('FOREIGN', 'KEY')) { const n = this.isOp('(') ? null : this.ident(); return { fk: this.refDef(name ?? n, this.idxCols()) }; }
+    if (this.kw('CHECK')) return { check: this.checkDef(name) };
+    if (this.kw('PRIMARY', 'KEY')) return { pk: this.idxCols() };
+    if (!named) return null;
+    if (!this.isKw('UNIQUE')) this.err();
+    const idx = this.indexDef();
+    return { idx: { ...idx, name: name ?? idx.name } };
+  }
+  colPos() { // ALTER TABLE 的 FIRST / AFTER 欄位
+    return this.kw('FIRST') ? { first: true } : this.kw('AFTER') ? { after: this.ident() } : null;
+  }
   columnDef() {
     const c = { name: this.ident(), type: '', args: null, nullable: true, default: null, auto: false };
     if (c.name === '_key' || c.name === '_value') fail('ER_WRONG_COLUMN_NAME', `${c.name} 是保留的虛擬欄位名稱`);
@@ -325,14 +453,18 @@ class Parser {
       if (this.tok.t !== 'num' && this.tok.t !== 'str') this.err();
       this.p++; return this.toks[this.p - 1].v;
     }));
-    let pk = false, unique = false;
+    let pk = false, unique = false, fk = null; const checks = [];
     for (;;) {
       if (this.kw('NOT', 'NULL')) c.nullable = false;
       else if (this.kw('NULL')) c.nullable = true;
       else if (this.kw('AUTO_INCREMENT')) c.auto = true;
       else if (this.kw('PRIMARY', 'KEY')) pk = true;
       else if (this.kw('UNIQUE')) { this.kw('KEY'); unique = true; }
-      else if (this.kw('UNSIGNED') || this.kw('ZEROFILL') || this.kw('SIGNED'));
+      else if (this.kw('UNSIGNED') || this.kw('ZEROFILL')) c.unsigned = true;
+      else if (this.kw('SIGNED'));
+      else if (this.kw('CONSTRAINT')) { const n = this.isKw('CHECK') ? null : this.ident(); this.needKw('CHECK'); checks.push(this.checkDef(n)); }
+      else if (this.kw('CHECK')) checks.push(this.checkDef(null));
+      else if (this.isKw('REFERENCES')) fk = this.refDef(null, [c.name]);
       else if (this.kw('COMMENT')) { if (this.tok.t !== 'str') this.err(); c.comment = this.tok.v; this.p++; }
       else if (this.kw('CHARACTER', 'SET') || this.kw('CHARSET') || this.kw('COLLATE')) this.ident();
       else if (this.kw('ON', 'UPDATE')) { this.now(); c.onUpdate = true; }
@@ -342,7 +474,7 @@ class Parser {
       } else break;
     }
     if (c.default !== null && !c.default.now) c.default = coerce(c, c.default);
-    return { col: c, pk, unique };
+    return { col: c, pk, unique, fk, checks };
   }
   now() {
     if (!this.kw('CURRENT_TIMESTAMP')) this.needKw('NOW');
@@ -363,17 +495,21 @@ class Parser {
       return { t: 'alter', table, acts: [{ a: 'addindex', idx: { name, cols: this.idxCols(), unique } }] };
     }
     this.needKw('TABLE');
-    const q = { t: 'create', ine: this.kw('IF', 'NOT', 'EXISTS'), table: this.tableName(), cols: [], pk: null, idx: [] };
+    const q = { t: 'create', ine: this.kw('IF', 'NOT', 'EXISTS'), table: this.tableName(), cols: [], pk: null, idx: [], fks: [], checks: [] };
     this.parens(() => this.list(() => {
-      if (this.isKw('FOREIGN', 'CONSTRAINT', 'CHECK')) unsupported('不支援 FOREIGN KEY / CONSTRAINT / CHECK');
-      if (this.kw('PRIMARY', 'KEY')) { if (q.pk) fail('ER_MULTIPLE_PRI_KEY', '定義了多個主鍵'); q.pk = this.idxCols(); return; }
-      const ix = this.indexDef();
+      const k = this.constraintDef();
+      if (k?.pk) { if (q.pk) fail('ER_MULTIPLE_PRI_KEY', '定義了多個主鍵'); q.pk = k.pk; return; }
+      if (k?.fk) { q.fks.push(k.fk); return; }
+      if (k?.check) { q.checks.push(k.check); return; }
+      const ix = k?.idx || this.indexDef();
       if (ix) { q.idx.push(ix); return; }
       const d = this.columnDef();
       if (q.cols.some(c => c.name.toLowerCase() === d.col.name.toLowerCase())) fail('ER_DUP_FIELDNAME', `欄位名稱重複 '${d.col.name}'`);
       q.cols.push(d.col);
       if (d.pk) { if (q.pk) fail('ER_MULTIPLE_PRI_KEY', '定義了多個主鍵'); q.pk = [d.col.name]; }
       if (d.unique) q.idx.push({ name: d.col.name, cols: [d.col.name], unique: true });
+      if (d.fk) q.fks.push(d.fk);
+      q.checks.push(...d.checks);
     }));
     while (this.tok.t === 'id') { // ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 …：接受但忽略
       this.p++;
@@ -392,22 +528,33 @@ class Parser {
     const table = this.tableName();
     const acts = this.list(() => {
       if (this.kw('ADD')) {
-        const idx = this.indexDef();
+        const k = this.constraintDef(), idx = k?.idx || (k ? null : this.indexDef());
         if (idx) return { a: 'addindex', idx };
-        if (this.isKw('PRIMARY', 'FOREIGN', 'CONSTRAINT')) unsupported('IndexedDB 建立後不能變更主鍵，也沒有外來鍵');
+        if (k?.pk) unsupported('建表後不能新增主鍵');
+        if (k) return { a: 'addcons', ...k };
         this.kw('COLUMN');
         const d = this.columnDef();
         if (d.pk || d.col.auto) unsupported('IndexedDB 建立後不能新增主鍵或 AUTO_INCREMENT 欄位');
-        return { a: 'addcol', col: d.col, unique: d.unique };
+        return { a: 'addcol', ...d, pos: this.colPos() };
       }
       if (this.kw('DROP')) {
         if (this.kw('INDEX') || this.kw('KEY')) return { a: 'dropindex', name: this.ident() };
-        if (this.isKw('PRIMARY')) unsupported('IndexedDB 建立後不能移除主鍵');
+        if (this.isKw('PRIMARY')) unsupported('建表後不能移除主鍵');
+        if (this.kw('FOREIGN', 'KEY')) return { a: 'dropcons', kind: 'fk', name: this.ident() };
+        if (this.kw('CHECK')) return { a: 'dropcons', kind: 'check', name: this.ident() };
+        if (this.kw('CONSTRAINT')) return { a: 'dropcons', kind: null, name: this.ident() };
         this.kw('COLUMN');
         return { a: 'dropcol', name: this.ident() };
       }
+      if (this.kw('RENAME', 'COLUMN')) { const name = this.ident(); this.needKw('TO'); return { a: 'modcol', name, to: this.ident() }; }
       if (this.kw('RENAME')) { if (!this.kw('TO')) this.kw('AS'); return { a: 'rename', to: this.tableName() }; }
-      if (this.isKw('MODIFY', 'CHANGE')) unsupported('不支援 MODIFY / CHANGE COLUMN');
+      if (this.isKw('MODIFY', 'CHANGE')) {
+        const change = this.kw('CHANGE'); if (!change) this.kw('MODIFY');
+        this.kw('COLUMN');
+        const name = change ? this.ident() : this.tok.v, d = this.columnDef();
+        if (d.pk) unsupported('建表後不能新增主鍵');
+        return { a: 'modcol', name, to: change ? d.col.name : null, ...d, pos: this.colPos() };
+      }
       this.err();
     });
     return { t: 'alter', table, acts };
@@ -441,7 +588,8 @@ class Parser {
       const not = this.isKw('NOT') && ['IN', 'LIKE', 'BETWEEN', 'REGEXP', 'RLIKE'].includes(this.peek().u) && this.kw('NOT');
       if (this.kw('IN')) {
         this.needOp('(');
-        if (this.isKw('SELECT')) a = { t: 'in', a, list: null, sub: this.select(), not };
+        const sub = this.subquery();
+        if (sub) a = { t: 'in', a, list: null, sub, not };
         else {
           const list = [].concat(...this.list(() => {
             if (this.tok.t === 'param' && Array.isArray(this.params[this.pi])) return this.param().map(v => ({ t: 'lit', v }));
@@ -491,6 +639,10 @@ class Parser {
     if (this.op('-')) return { t: 'un', op: '-', a: this.unary() };
     if (this.op('+')) return this.unary();
     if (this.op('!')) return { t: 'un', op: 'NOT', a: this.unary() };
+    if (this.isKw('BINARY')) { // 後面接運算元才是運算子，否則是欄位名稱
+      const n = this.peek();
+      if (['str', 'num', 'qid', 'param'].includes(n.t) || (n.t === 'id' && !NOALIAS.has(n.u))) { this.p++; return { t: 'fn', name: 'BINARY', args: [this.unary()] }; }
+    }
     let a = this.primary();
     while (this.isOp('->') || this.isOp('->>')) {
       const un = this.tok.v === '->>'; this.p++;
@@ -506,14 +658,15 @@ class Parser {
     if (t.t === 'num' || t.t === 'str') { this.p++; return { t: 'lit', v: t.v }; }
     if (t.t === 'param') return { t: 'lit', v: this.param() };
     if (this.op('(')) {
-      if (this.isKw('SELECT')) { const sel = this.select(); this.needOp(')'); return { t: 'sub', kind: 'scalar', sel }; }
+      const sel = this.subquery();
+      if (sel) { this.needOp(')'); return { t: 'sub', kind: 'scalar', sel }; }
       const e = this.expr(); this.needOp(')'); return e;
     }
     if (t.t === 'id') {
       if (this.kw('NULL')) return { t: 'lit', v: null };
       if (this.kw('TRUE')) return { t: 'lit', v: true };
       if (this.kw('FALSE')) return { t: 'lit', v: false };
-      if (this.kw('EXISTS')) return { t: 'sub', kind: 'exists', sel: this.parens(() => this.select()) };
+      if (this.kw('EXISTS')) return { t: 'sub', kind: 'exists', sel: this.parens(() => this.query()) };
       if (this.kw('CASE')) {
         const base = this.isKw('WHEN') ? null : this.expr(), whens = [];
         while (this.kw('WHEN')) { const w = this.expr(); this.needKw('THEN'); whens.push([base ? { t: 'bin', op: '=', a: base, b: w } : w, this.expr()]); }
@@ -530,6 +683,14 @@ class Parser {
     return { t: 'col', q: path.slice(0, -1), n: path[path.length - 1] };
   }
   call() {
+    const f = this.callBase(), over = this.isKw('OVER') && (this.peek().t === 'qid' || this.peek().t === 'id' || this.peek().v === '(');
+    if (!over) { if (WINFN.has(f.name)) fail('ER_PARSE_ERROR', `${f.name}() 之後必須有 OVER (...)`); return f; }
+    if (f.t !== 'agg' && !WINFN.has(f.name)) fail('ER_PARSE_ERROR', `${f.name} 不能當作視窗函式`);
+    if (f.distinct || f.name === 'GROUP_CONCAT') unsupported('視窗函式不支援 DISTINCT 與 GROUP_CONCAT');
+    this.p++;
+    return { t: 'win', name: f.name, args: f.args, over: this.isOp('(') ? this.windowSpec() : { base: this.ident(), part: [], order: [], frame: null } };
+  }
+  callBase() {
     const name = this.tok.u; this.p += 2;
     const f = { t: 'fn', name, args: [], distinct: false };
     if (name === 'CAST' || name === 'CONVERT') {
@@ -559,7 +720,7 @@ class Parser {
       const unit = this.tok.u; this.p++; this.needOp(')');
       return { t: 'fn', name: 'DATE_ADD', args: [d, n, { t: 'lit', v: unit }] };
     }
-    if (!Object.hasOwn(FN, name) && name !== 'DATABASE') fail('ER_SP_DOES_NOT_EXIST', `函式 ${name} 不存在`);
+    if (!Object.hasOwn(FN, name) && name !== 'DATABASE' && !WINFN.has(name)) fail('ER_SP_DOES_NOT_EXIST', `函式 ${name} 不存在`);
     if (!this.isOp(')')) f.args = this.list(() => this.expr());
     this.needOp(')'); return f;
   }
@@ -626,11 +787,11 @@ const bucket = v => {
 const groupKey = vs => JSON.stringify(vs.map(v => isNil(v) ? null : typeof v === 'object' && !isDate(v) ? ['o', JSON.stringify(v)] : bucket(v)));
 
 const likeCache = new Map();
-function likeRe(p, re) {
-  const k = (re ? 'r' : 'l') + p;
+function likeRe(p, re, cs) {
+  const k = (re ? 'r' : 'l') + (cs ? 'c' : 'i') + p;
   let r = likeCache.get(k);
   if (!r) {
-    if (re) { try { r = new RegExp(p, 'i'); } catch { fail('ER_REGEXP_ERROR', `無效的正規表示式 '${p}'`); } }
+    if (re) { try { r = new RegExp(p, cs ? '' : 'i'); } catch { fail('ER_REGEXP_ERROR', `無效的正規表示式 '${p}'`); } }
     else {
       let s = '';
       for (let i = 0; i < p.length; i++) {
@@ -638,7 +799,7 @@ function likeRe(p, re) {
         if (c === '\\' && i + 1 < p.length) s += p[++i].replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
         else s += c === '%' ? '.*' : c === '_' ? '.' : c.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
       }
-      r = new RegExp('^' + s + '$', 'is');
+      r = new RegExp('^' + s + '$', cs ? 's' : 'is');
     }
     if (likeCache.size > 200) likeCache.clear();
     likeCache.set(k, r);
@@ -730,6 +891,7 @@ const FN = {
     return toStr(v);
   },
   UUID: () => global.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)),
+  BINARY: v => toStr(v),
   VERSION: () => 'idb-sql 1.0',
 };
 
@@ -740,6 +902,7 @@ function coerce(c, v) {
   if (INT.has(c.type) || REAL.has(c.type)) {
     let n = typeof v === 'boolean' ? +v : typeof v === 'string' ? strictNum(v) : typeof v === 'number' || typeof v === 'bigint' ? Number(v) : NaN;
     if (!Number.isFinite(n)) bad();
+    if (c.unsigned && n < 0) fail('ER_WARN_DATA_OUT_OF_RANGE', `欄位 '${c.name}' 是 UNSIGNED，不可為負數`);
     if (INT.has(c.type)) return roundTo(n);
     return c.args && /^(DEC|NUM)/.test(c.type) ? roundTo(n, c.args[1] || 0) : n;
   }
@@ -765,34 +928,53 @@ function coerce(c, v) {
 /* ───────────── 編譯運算式為函式 ─────────────
  * ctx = { r: [各表的值], k: [各表的主鍵], g: 群組內的 ctx 陣列, nv: ON DUPLICATE 的新值 } */
 
-const EMPTY_SCOPE = { tables: [], agg: false, outer: [] };
+const EMPTY_SCOPE = { tables: [], agg: false };
 const evalConst = node => compile(node, EMPTY_SCOPE)({ r: [], k: [] });
 const isObjRow = v => isPlain(v);
 
-/** 找出欄位屬於哪個表：回傳 { i, path }，path 為 null 代表 _key */
+/** scope = { tables, agg, parent: 外層查詢的 scope, q: { corr: 是否參照外層 }, using: USING 合併的欄位, ctes, wins, windows, db } */
+
+/** 找出欄位屬於哪個表：回傳 { i, path, depth }，path 為 null 代表 _key，depth 是往外幾層查詢 */
 function resolve(node, scope) {
-  const { q, n } = node, full = [...q, n].join('.');
-  const unknown = () => fail('ER_BAD_FIELD_ERROR', `未知的欄位 '${full}'`);
-  const inTable = (t, i, path) => {
-    if (path.length === 1 && path[0] === '_key') return { i, path: null };
-    if (!t.cols) return { i, path };
-    const c = t.cols.find(c => c.name === path[0]) || t.cols.find(c => c.name.toLowerCase() === path[0].toLowerCase());
-    return c ? { i, path: [c.name, ...path.slice(1)] } : null;
-  };
-  if (q.length) {
-    const i = scope.tables.findIndex(t => t.alias === q[0]);
-    if (i >= 0) return inTable(scope.tables[i], i, [...q.slice(1), n]) || unknown();
-    if (scope.outer.includes(q[0])) unsupported(`子查詢參照了外層的 '${full}'；不支援相關子查詢，請改用 JOIN`);
+  if (node.at) return node.at;
+  const { q, n } = node, path = [...q, n];
+  for (let s = scope, depth = 0; s; s = s.parent, depth++) {
+    const r = lookup(s, q, path);
+    if (!r) continue;
+    for (let x = scope; x !== s; x = x.parent) x.q.corr = true;
+    return depth ? { ...r, depth } : r;
   }
-  const path = [...q, n], ts = scope.tables;
-  if (path[0] === '_key' && ts.length === 1) return { i: 0, path: null };
-  const managed = ts.map((t, i) => t.cols && path[0] !== '_key' ? inTable(t, i, path) : null).filter(Boolean);
-  const loose = ts.map((t, i) => t.cols ? null : { i, path }).filter(Boolean);
-  if (managed.length === 1) return managed[0];
-  if (managed.length > 1 || loose.length > 1 || (path[0] === '_key' && ts.length > 1)) fail('ER_NON_UNIQ_ERROR', `欄位 '${full}' 不明確，請加上資料表名稱`);
-  return loose[0] || unknown();
+  fail('ER_BAD_FIELD_ERROR', `未知的欄位 '${path.join('.')}'`);
 }
-function getter({ i, path }) {
+function colIn(t, i, path) {
+  if (path.length === 1 && path[0] === '_key' && !t.rows) return { i, path: null };
+  if (!t.cols) return { i, path };
+  const c = t.cols.find(c => c.name === path[0]) || t.cols.find(c => c.name.toLowerCase() === path[0].toLowerCase());
+  return c ? { i, path: [c.name, ...path.slice(1)] } : null;
+}
+/** 在單一層查詢裡找欄位，找不到回傳 null */
+function lookup(scope, q, path) {
+  const ts = scope.tables, full = path.join('.');
+  const ambiguous = () => fail('ER_NON_UNIQ_ERROR', `欄位 '${full}' 不明確，請加上資料表名稱`);
+  if (q.length) {
+    const i = ts.findIndex(t => t.alias === q[0]);
+    if (i >= 0) return colIn(ts[i], i, path.slice(1)) || fail('ER_BAD_FIELD_ERROR', `未知的欄位 '${full}'`);
+    for (let p = scope.parent; p; p = p.parent) if (p.tables.some(t => t.alias === q[0])) return null;
+  }
+  if (path[0] === '_key') {
+    const c = ts.map((t, i) => t.rows ? colIn(t, i, path) : { i, path: null }).filter(Boolean);
+    return c.length > 1 ? ambiguous() : c[0] || null;
+  }
+  const managed = ts.map((t, i) => t.cols ? colIn(t, i, path) : null).filter(Boolean);
+  const loose = ts.map((t, i) => t.cols ? null : { i, path }).filter(Boolean);
+  const m = scope.using?.get(path[0].toLowerCase());
+  if (m && managed.every(x => m.set.has(x.i))) return managed.find(x => x.i === m.i) || { i: m.i, path };
+  if (managed.length === 1) return managed[0];
+  if (managed.length > 1 || loose.length > 1) ambiguous();
+  return loose[0] || null;
+}
+function getter({ i, path, depth }) {
+  if (depth) { const g = getter({ i, path }); return c => { for (let d = depth; d; d--) c = c.up; return g(c); }; }
   if (!path) return c => c.k[i] ?? null;
   if (path.length === 1) {
     const n = path[0];
@@ -824,21 +1006,26 @@ function compile(node, scope) {
     }
     case 'bin': return compileBin(node, scope);
     case 'in': {
-      const a = C(node.a), strict = isKeyCol(node.a, scope), list = node.list.map(C), not = node.not;
-      return c => {
-        const v = a(c); if (isNil(v)) return null;
-        let sawNull = false;
-        for (const f of list) {
-          const x = f(c);
-          if (isNil(x)) sawNull = true;
-          else if (strict ? keyEq(v, x) : cmp(v, x) === 0) return +!not;
-        }
-        return sawNull ? null : +not;
-      };
+      if (!node.list) unsupported('此處不支援子查詢');
+      const a = C(node.a), test = inTest(isKeyCol(node.a, scope), node.not), list = node.list.map(C);
+      return c => { const v = a(c); return isNil(v) ? null : test(v, list, c); };
+    }
+    case 'subq': { // 相關子查詢：每一列各執行一次
+      const { kind, run } = node, vals = c => oneCol(run(c));
+      if (kind === 'exists') return c => +(run(c).matrix.length > 0);
+      if (kind === 'scalar') return c => oneRow(vals(c));
+      const a = C(node.a), test = inTest(isKeyCol(node.a, scope), node.not);
+      return c => { const x = vals(c), v = a(c); return !x.length ? +node.not : isNil(v) ? null : test(v, x.map(y => () => y), c); };
+    }
+    case 'win': {
+      if (!scope.wins) fail('ER_WINDOW_INVALID_WINDOW_FUNC_USE', `視窗函式 ${node.name} 只能用在 SELECT 清單與 ORDER BY`);
+      let i = scope.wins.findIndex(w => w.node === node);
+      if (i < 0) { i = scope.wins.push({ node }) - 1; scope.wins[i].f = compileWin(node, scope); }
+      return c => c.w[i];
     }
     case 'like': {
-      const a = C(node.a), b = C(node.b), { re, not } = node;
-      return c => { const x = a(c), y = b(c); return isNil(x) || isNil(y) ? null : +(likeRe(toStr(y), re).test(toStr(x)) !== not); };
+      const a = C(node.a), b = C(node.b), { re, not } = node, cs = [node.a, node.b].some(x => x.t === 'fn' && x.name === 'BINARY');
+      return c => { const x = a(c), y = b(c); return isNil(x) || isNil(y) ? null : +(likeRe(toStr(y), re, cs).test(toStr(x)) !== not); };
     }
     case 'case': {
       const w = node.whens.map(([x, y]) => [C(x), C(y)]), e = C(node.els);
@@ -855,6 +1042,17 @@ function compile(node, scope) {
   }
   fail('ER_PARSE_ERROR', '無法處理的運算式');
 }
+const inTest = (strict, not) => (v, list, c) => {
+  let sawNull = false;
+  for (const f of list) {
+    const x = f(c);
+    if (isNil(x)) sawNull = true;
+    else if (strict ? keyEq(v, x) : cmp(v, x) === 0) return +!not;
+  }
+  return sawNull ? null : +not;
+};
+const oneCol = r => r.names.length === 1 ? r.matrix.map(m => m[0]) : fail('ER_OPERAND_COLUMNS', '子查詢只能回傳一個欄位');
+const oneRow = v => v.length > 1 ? fail('ER_SUBQUERY_NO_1_ROW', '子查詢回傳了多於一列') : v[0] ?? null;
 const isKeyCol = (n, scope) => n.t === 'col' && n.n === '_key' && resolve(n, scope).path === null;
 
 function compileBin(node, scope) {
@@ -873,7 +1071,7 @@ function compileBin(node, scope) {
 
 function compileAgg(node, scope) {
   if (!scope.agg) fail('ER_INVALID_GROUP_FUNC_USE', `此處不可使用彙總函式 ${node.name}`);
-  const inner = { ...scope, agg: false }, args = node.args.map(n => compile(n, inner));
+  const inner = { ...scope, agg: false, wins: null }, args = node.args.map(n => compile(n, inner));
   const ord = (node.order || []).map(o => ({ f: compile(o.e, inner), desc: o.desc }));
   const vals = c => {
     let g = c.g;
@@ -894,13 +1092,84 @@ function compileAgg(node, scope) {
 }
 const sortBy = (arr, ord) => arr.sort((p, q) => { for (let i = 0; i < ord.length; i++) { const r = sortCmp(p.s[i], q.s[i]); if (r) return ord[i].desc ? -r : r; } return 0; });
 
+/* ───────────── 視窗函式 ───────────── */
+
+/** 合併 OVER w、OVER (w ORDER BY ...) 引用的具名視窗 */
+function windowOf(o, windows, depth = 0) {
+  if (!o.base) return o;
+  const b = windows?.get(o.base);
+  if (!b || depth > 20) fail('ER_WINDOW_NO_SUCH_WINDOW', `視窗 '${o.base}' 未定義`);
+  const p = windowOf(b, windows, depth + 1);
+  if (o.part.length || (o.order.length && p.order.length)) fail('ER_WINDOW_NO_REDEFINE_ORDER_BY', `不可重新定義視窗 '${o.base}' 的分割或排序`);
+  return { base: null, part: p.part, order: o.order.length ? o.order : p.order, frame: o.frame || p.frame };
+}
+/** 回傳 f(ctxs, i)：對每個 ctx 計算結果並存入 c.w[i] */
+function compileWin(node, scope) {
+  const inner = { ...scope, wins: null }, C = n => compile(n, inner), { name } = node;
+  const w = windowOf(node.over, scope.windows), args = node.args.map(C), [arg] = args;
+  const part = w.part.map(C), ord = w.order.map(o => ({ f: C(o.e), desc: o.desc }));
+  const [min, max] = { NTILE: [1, 1], LAG: [1, 3], LEAD: [1, 3], FIRST_VALUE: [1, 1], LAST_VALUE: [1, 1], NTH_VALUE: [2, 2] }[name] || (AGGS.has(name) ? [name === 'COUNT' ? 0 : 1, 1] : [0, 0]);
+  if (args.length < min || args.length > max) fail('ER_WRONG_PARAMCOUNT_TO_NATIVE_FCT', `函式 ${name} 的參數數量不正確`);
+  const count = (n, least) => { const v = evalConst(n); return Number.isInteger(v) && v >= least ? v : fail('ER_WRONG_ARGUMENTS', `${name} 的次數參數必須是不小於 ${least} 的整數`); };
+  const num = name === 'NTILE' ? count(node.args[0], 1) : name === 'NTH_VALUE' ? count(node.args[1], 1) : /^(LAG|LEAD)$/.test(name) && node.args[1] ? count(node.args[1], 0) : 1;
+  const fr = w.frame || { rows: false, lo: -Infinity, hi: 0 };
+
+  return (ctxs, slot) => {
+    const parts = new Map();
+    for (const c of ctxs) { const k = groupKey(part.map(f => f(c))), p = parts.get(k); p ? p.push(c) : parts.set(k, [c]); }
+    for (const p of parts.values()) {
+      const xs = sortBy(p.map(c => ({ c, s: ord.map(o => o.f(c)) })), ord), n = xs.length, put = (i, v) => { xs[i].c.w[slot] = v ?? null; };
+      const from = [], to = [], dense = []; // 同順位的範圍 [from, to)
+      for (let i = 0, d = 0; i < n;) {
+        let j = i + 1; while (j < n && xs[j].s.every((v, k) => sortCmp(v, xs[i].s[k]) === 0)) j++;
+        d++;
+        for (const f = i; i < j; i++) { from[i] = f; to[i] = j; dense[i] = d; }
+      }
+      const lo = i => Math.min(n, Math.max(0, fr.lo === -Infinity ? 0 : fr.rows ? i + fr.lo : from[i]));
+      const hi = i => Math.max(0, Math.min(n, fr.hi === Infinity ? n : fr.rows ? i + fr.hi + 1 : to[i]));
+      if (AGGS.has(name)) {
+        const vals = xs.map(x => arg ? arg(x.c) : 1);
+        let a = -1, b = 0, cnt = 0, sum = 0, best = null; // 起點不變時往後累加，否則重算
+        for (let i = 0; i < n; i++) {
+          const l = lo(i), h = hi(i);
+          if (l !== a || h < b) { a = b = l; cnt = sum = 0; best = null; }
+          for (; b < h; b++) {
+            const v = vals[b]; if (isNil(v)) continue;
+            cnt++;
+            if (name === 'SUM' || name === 'AVG') sum += toNum(v);
+            else if (name !== 'COUNT' && (best === null || (name === 'MIN' ? sortCmp(v, best) < 0 : sortCmp(v, best) > 0))) best = v;
+          }
+          put(i, name === 'COUNT' ? cnt : !cnt ? null : name === 'SUM' ? sum : name === 'AVG' ? sum / cnt : best);
+        }
+        continue;
+      }
+      const q = Math.floor(n / num), r = n % num, at = i => arg(xs[i].c);
+      for (let i = 0; i < n; i++) {
+        const l = lo(i), h = hi(i), j = name === 'LAG' ? i - num : i + num;
+        switch (name) {
+          case 'ROW_NUMBER': put(i, i + 1); break;
+          case 'RANK': put(i, from[i] + 1); break;
+          case 'DENSE_RANK': put(i, dense[i]); break;
+          case 'PERCENT_RANK': put(i, n < 2 ? 0 : from[i] / (n - 1)); break;
+          case 'CUME_DIST': put(i, to[i] / n); break;
+          case 'NTILE': put(i, i < r * (q + 1) ? Math.floor(i / (q + 1)) + 1 : r + Math.floor((i - r * (q + 1)) / q) + 1); break;
+          case 'LAG': case 'LEAD': put(i, j >= 0 && j < n ? at(j) : args[2]?.(xs[i].c)); break;
+          case 'FIRST_VALUE': put(i, l < h ? at(l) : null); break;
+          case 'LAST_VALUE': put(i, l < h ? at(h - 1) : null); break;
+          case 'NTH_VALUE': put(i, l + num - 1 < h ? at(l + num - 1) : null); break;
+        }
+      }
+    }
+  };
+}
+
 /** 走訪 AST，f 回傳非 undefined 時取代該節點 */
 function mapAst(n, f) {
   if (Array.isArray(n)) return n.map(x => mapAst(x, f));
   if (!isPlain(n)) return n;
   const r = f(n);
   if (r !== undefined) return r;
-  if (n.t === 'lit' || n.t === 'select') return n;
+  if (n.t === 'lit' || n.t === 'select' || n.t === 'subq') return n;
   const o = {};
   for (const k in n) o[k] = mapAst(n[k], f);
   return o;
@@ -931,8 +1200,8 @@ function plan(tbl, ti, scope, where) {
   const ALL = { type: 'ALL', key: null, ranges: null };
   const cond = new Map(); // 欄位 → { eq: [鍵], lo, loOpen, hi, hiOpen }
   const at = k => { if (!cond.has(k)) cond.set(k, {}); return cond.get(k); };
-  const isConst = n => !has(n, x => x.t === 'col' || x.t === 'agg' || x.t === 'newval' || x.t === 'sub' || (x.t === 'fn' && (x.name === 'RAND' || x.name === 'UUID')));
-  const colOf = n => { if (n.t !== 'col') return null; const r = resolve(n, scope); return r.i !== ti ? null : r.path ? r.path.join('.') : '_key'; };
+  const isConst = n => !has(n, x => x.t === 'col' || x.t === 'agg' || x.t === 'newval' || x.t === 'sub' || x.t === 'subq' || x.t === 'win' || (x.t === 'fn' && (x.name === 'RAND' || x.name === 'UUID')));
+  const colOf = n => { if (n.t !== 'col') return null; const r = resolve(n, scope); return r.depth || r.i !== ti ? null : r.path ? r.path.join('.') : '_key'; };
   const flip = { '<': '>', '>': '<', '<=': '>=', '>=': '<=', '=': '=' };
   for (const n of conjuncts(where)) {
     let col, op, vals;
@@ -1035,7 +1304,7 @@ const isDupErr = e => e?.name === 'ConstraintError';
 /* ───────────── 連線 ───────────── */
 
 class Connection {
-  constructor(database) { this.database = database || null; this._h = null; this._q = Promise.resolve(); }
+  constructor(database) { this.database = database || null; this._h = null; this._q = Promise.resolve(); this.fkChecks = true; }
 
   /** 仿 mysql2/promise：SELECT 類回傳 [rows, fields]，寫入類回傳 [ResultSetHeader, undefined] */
   async query(sql, params) {
@@ -1069,7 +1338,7 @@ class Connection {
     const drop = () => { db.close(); if (this._h === h) this._h = null; };
     db.onversionchange = drop; db.onclose = drop;
     if (db.objectStoreNames.contains(SCHEMA))
-      for (const r of await req(db.transaction(SCHEMA).objectStore(SCHEMA).getAll())) h.schema.set(r.table, r.columns);
+      for (const r of await req(db.transaction(SCHEMA).objectStore(SCHEMA).getAll())) h.schema.set(r.table, r);
     return this._h = h;
   }
   _tables(h) { return [...h.db.objectStoreNames].filter(n => n !== SCHEMA); }
@@ -1080,6 +1349,18 @@ class Connection {
     const tx = h.db.transaction([...new Set(names)]);
     return names.map(n => describeStore(tx.objectStore(n), h.schema.get(n)));
   }
+  /** 寫入 name 時，交易必須涵蓋的表：會被連鎖動作改到的子表，以及要檢查的父表 */
+  _fkTables(h, name, kids) {
+    const out = new Set([name]);
+    if (this.fkChecks) {
+      if (kids) for (const n of out) for (const [t, r] of h.schema) if (r.fks?.some(f => f.ref === n)) out.add(t); // 迴圈中加入的表也會走訪到
+      for (const n of [...out]) for (const f of h.schema.get(n)?.fks || []) out.add(f.ref);
+    }
+    const all = this._tables(h);
+    return [...out].filter(n => all.includes(n));
+  }
+  /** 其他表參照 name 的外來鍵 */
+  _refsTo(h, name) { return [...h.schema.values()].filter(r => r.table !== name).flatMap(r => (r.fks || []).filter(f => f.ref === name).map(fk => ({ table: r.table, fk }))); }
   async _tx(h, names, mode, fn) {
     const tx = h.db.transaction([...new Set(names)], mode);
     const done = new Promise((ok, no) => { tx.oncomplete = ok; tx.onabort = () => no(tx.error || new SQLError('ER_ABORTED', '交易已中止')); });
@@ -1102,55 +1383,133 @@ class Connection {
 
   /* 查詢 */
 
-  /** 先執行不相關子查詢，再把結果代回 AST */
-  async _subs(ast, outer) {
+  /** 準備運算式裡的子查詢：不相關的先執行並代入結果，相關的換成 subq 節點 */
+  async _subs(ast, scope) {
     const jobs = [];
     const mark = n => {
       if (n.t === 'sub' || (n.t === 'in' && n.sub)) { jobs.push(n); return n.t === 'in' ? { ...n, a: mapAst(n.a, mark) } : n; }
     };
-    mapAst({ ...ast, t: 'root' }, mark);
+    mapAst(ast, mark);
     if (!jobs.length) return ast;
     const done = new Map();
     for (const n of jobs) {
-      const sel = n.sub || (n.kind === 'exists' ? { ...n.sel, limit: Math.min(n.sel.limit ?? 1, 1) } : n.sel), r = await this.x_select(sel, outer);
-      if (n.kind === 'exists') { done.set(n, { t: 'lit', v: r.matrix.length ? 1 : 0 }); continue; }
-      if (r.fields.length !== 1) fail('ER_OPERAND_COLUMNS', '子查詢只能回傳一個欄位');
-      const vals = r.matrix.map(m => m[0]);
-      if (n.sub) done.set(n, vals.map(v => ({ t: 'lit', v })));
-      else {
-        if (vals.length > 1) fail('ER_SUBQUERY_NO_1_ROW', '子查詢回傳了多於一列');
-        done.set(n, { t: 'lit', v: vals[0] ?? null });
-      }
+      const kind = n.sub ? 'in' : n.kind, sel = n.sub || (kind === 'exists' ? { ...n.sel, limit: Math.min(n.sel.limit ?? 1, 1) } : n.sel);
+      const p = await this._prep(sel, scope, scope.ctes);
+      if (p.corr) { done.set(n, { t: 'subq', kind, run: p.run }); continue; }
+      const r = p.run(null), lit = v => ({ t: 'lit', v });
+      done.set(n, kind === 'exists' ? lit(r.matrix.length ? 1 : 0) : kind === 'in' ? oneCol(r).map(lit) : lit(oneRow(oneCol(r))));
     }
     const swap = n => {
       if (!done.has(n)) return undefined;
-      return n.t === 'in' ? { t: 'in', a: mapAst(n.a, swap), list: done.get(n), not: n.not } : done.get(n);
+      const d = done.get(n);
+      return n.t !== 'in' ? d : d.t === 'subq' ? { ...d, a: mapAst(n.a, swap), not: n.not } : { t: 'in', a: mapAst(n.a, swap), list: d, not: n.not };
     };
-    return { ...mapAst({ ...ast, t: 'root' }, swap), t: ast.t };
+    return mapAst(ast, swap);
   }
 
-  async x_explain({ q }) {
-    const rows = [];
-    if (q.t === 'select') await this.x_select(q, [], rows);
-    else {
-      q = await this._subs(q, []);
-      const h = await this._open(), [tbl] = this._meta(h, [q.table.name]);
-      tbl.alias = q.table.alias;
-      const scope = { tables: [tbl], agg: false, outer: [], db: this.database };
-      if (q.where) compile(q.where, scope);
-      await this._tx(h, [tbl.name], 'readonly', async tx => { await fetchRows(tx, tbl, plan(tbl, 0, scope, q.where), rows); });
+  /** 執行 WITH，回傳 名稱 → 衍生表 */
+  async _with(list, outer) {
+    const m = new Map(outer), seen = new Set();
+    for (const { name, cols, recursive, q } of list) {
+      if (seen.has(name)) fail('ER_NONUNIQ_TABLE', `WITH 的名稱重複 '${name}'`);
+      seen.add(name);
+      m.set(name, derived(recursive && usesTable(q, name) ? await this._recursive(name, cols, q, m) : await this._run(q, m), name, cols));
     }
-    return table(['table', 'type', 'key', 'rows', 'Extra'], rows);
+    return m;
+  }
+  async _recursive(name, cols, q, ctes) {
+    if (q.with) unsupported('遞迴 CTE 內不可再使用 WITH');
+    if (q.order.length) unsupported('遞迴 CTE 不可使用 ORDER BY，請寫在外層查詢');
+    const parts = []; let distinct = false;
+    const flat = n => {
+      if (n.setop?.op !== 'UNION' || !n.setop.b || n.paren) return parts.push(n);
+      flat(n.setop.a); parts.push(n.setop.b); if (!n.setop.all) distinct = true;
+    };
+    flat(q);
+    const at = parts.findIndex(p => usesTable(p, name)), seeds = parts.slice(0, at), steps = parts.slice(at);
+    if (!at || parts.length < 2) fail('ER_CTE_RECURSIVE_REQUIRES_UNION', `遞迴 CTE '${name}' 必須是「起始查詢 UNION [ALL] 遞迴查詢」`);
+    if (steps.some(p => !usesTable(p, name))) fail('ER_CTE_RECURSIVE_REQUIRES_NONRECURSIVE_FIRST', `遞迴 CTE '${name}' 的起始查詢必須寫在遞迴查詢之前`);
+    const seen = new Set(), all = [], want = q.limit === null ? Infinity : q.offset + q.limit;
+    let names = null;
+    const take = r => {
+      names ??= r.names;
+      if (r.names.length !== names.length) fail('ER_WRONG_NUMBER_OF_COLUMNS_IN_SELECT', 'UNION 兩邊的欄位數不同');
+      const rows = distinct ? r.matrix.filter(x => { const k = groupKey(x); return !seen.has(k) && seen.add(k); }) : r.matrix;
+      for (const x of rows) all.push(x);
+      return rows;
+    };
+    let delta = [];
+    for (const p of seeds) delta.push(...take(await this._run(p, ctes)));
+    for (let n = 0; delta.length && all.length < want; n++) {
+      if (n >= 1000) fail('ER_CTE_MAX_RECURSION_DEPTH', `遞迴 CTE '${name}' 超過 1000 層，請檢查結束條件`);
+      const cur = new Map(ctes).set(name, derived({ names, matrix: delta }, name, cols)), next = [];
+      for (const p of steps) for (const x of take(await this._run(p, cur))) next.push(x);
+      delta = next;
+    }
+    return { names, matrix: all.slice(q.offset, want) };
   }
 
-  async x_select(q, outer = [], explain = null) {
-    const refs = q.from ? [q.from, ...q.joins.map(j => j.table)] : [];
-    q = await this._subs(q, [...outer, ...refs.map(r => r.alias)]);
-    const h = refs.length ? await this._open() : null;
-    const tables = h ? this._meta(h, refs.map(r => r.name)) : [];
-    tables.forEach((t, i) => { t.alias = refs[i].alias; });
+  async _run(q, ctes) { return (await this._prep(q, null, ctes)).run(null); }
+  async x_select(q) { const r = await this._run(q); return table(r.names, r.matrix); }
+
+  /** 集合運算：UNION、INTERSECT、EXCEPT */
+  async _prepSet(q, parent, ctes, explain) {
+    const { op, a, b, all } = q.setop;
+    const A = await this._prep(a, parent, ctes, explain), B = b && await this._prep(b, parent, ctes, explain);
+    const run = up => {
+      const x = A.run(up); let m = x.matrix;
+      if (B) {
+        const y = B.run(up);
+        if (x.names.length !== y.names.length) fail('ER_WRONG_NUMBER_OF_COLUMNS_IN_SELECT', `${op} 兩邊的欄位數不同（${x.names.length} 與 ${y.names.length}）`);
+        if (op === 'UNION') m = m.concat(y.matrix);
+        else {
+          const left = new Map(), inter = op === 'INTERSECT';
+          for (const r of y.matrix) { const k = groupKey(r); left.set(k, (left.get(k) || 0) + 1); }
+          m = m.filter(r => { const k = groupKey(r), n = left.get(k) || 0; if (all && n) left.set(k, n - 1); return n > 0 === inter; });
+        }
+        if (!all) { const s = new Set(); m = m.filter(r => { const k = groupKey(r); return !s.has(k) && s.add(k); }); }
+      }
+      if (q.order.length) {
+        const scope = { ...EMPTY_SCOPE, tables: [{ alias: null, rows: [], cols: x.names.map(name => ({ name })) }], db: this.database };
+        const ord = q.order.map(({ e, desc }) => {
+          if (e.t !== 'lit' || typeof e.v !== 'number') return { f: compile(e, scope), desc };
+          if (!(e.v >= 1 && e.v <= x.names.length)) fail('ER_BAD_FIELD_ERROR', `未知的欄位位置 '${e.v}'`);
+          return { f: c => c.m[e.v - 1], desc };
+        });
+        m = sortBy(m.map(r => { const c = { r: [Object.fromEntries(x.names.map((n, i) => [n, r[i]]))], k: [null], m: r }; return { m: r, s: ord.map(o => o.f(c)) }; }), ord).map(o => o.m);
+      }
+      if (q.offset || q.limit !== null) m = m.slice(q.offset, q.limit === null ? undefined : q.offset + q.limit);
+      return { names: x.names, matrix: m };
+    };
+    return { corr: A.corr || !!B?.corr, run };
+  }
+
+  /**
+   * 準備查詢：讀取資料並編譯運算式，回傳 { corr, run }。
+   * run(up) 同步執行並回傳 { names, matrix }；相關子查詢以外層的 ctx 為 up 反覆呼叫。
+   */
+  async _prep(q0, parent = null, ctes = null, explain = null) {
+    if (q0.with) ctes = await this._with(q0.with, ctes);
+    if (q0.setop) return this._prepSet(q0, parent, ctes, explain);
+    const q = { ...q0 }, refs = q.from ? [q.from, ...q.joins.map(j => j.table)] : [];
     if (new Set(refs.map(r => r.alias)).size < refs.length) fail('ER_NONUNIQ_TABLE', '資料表名稱或別名重複，請用 AS 取不同別名');
-    const base = { tables, agg: false, outer, db: this.database };
+    const tables = [];
+    for (const r of refs) tables.push(r.sub ? derived(await this._run(r.sub, ctes), r.alias, r.cols) : ctes?.has(r.name) ? { ...ctes.get(r.name) } : null);
+    const names = refs.filter((r, i) => !tables[i]).map(r => r.name), h = names.length ? await this._open() : null, metas = h ? this._meta(h, names) : [];
+    refs.forEach((r, i) => { tables[i] ||= metas.shift(); tables[i].alias = r.alias; });
+    const base = { tables, agg: false, parent, q: { corr: false }, ctes, db: this.database };
+
+    // JOIN 條件：每個 ON 只看得到到目前為止的表
+    const onMark = { corr: false }, joins = [];
+    let left = { ...base, q: onMark, tables: tables.slice(0, 1) };
+    for (const j of q.joins) {
+      const { on, using, names } = mergeCols(j, tables, left), scope = { ...left, tables: tables.slice(0, left.tables.length + 1), using };
+      joins.push({ type: j.type, ti: left.tables.length, names, scope, on: await this._subs(on, scope) });
+      left = scope;
+    }
+    base.using = left.using;
+    for (const k of ['where', 'items', 'group', 'having', 'order']) q[k] = await this._subs(q[k], base);
+    if (h && this._h !== h) return this._prep({ ...q0, with: null }, parent, ctes, explain); // 期間被其他分頁的升級關閉
 
     // 展開別名：ORDER BY / HAVING 別名優先，GROUP BY 欄位優先
     const alias = new Map(q.items.filter(i => i.alias).map(i => [i.alias, i.e]));
@@ -1172,67 +1531,101 @@ class Connection {
     if (grouped && q.items.some(i => i.star)) fail('ER_WRONG_FIELD_WITH_GROUP', '使用彙總函式或 GROUP BY 時不可 SELECT *');
 
     // 全部先編譯，讓欄位錯誤在讀資料前就出現
-    const outScope = { ...base, agg: grouped };
+    const wins = [], outScope = { ...base, agg: grouped }, listScope = { ...outScope, wins, windows: q.windows };
+    for (const j of joins) { j.f = j.on && compile(j.on, j.scope); j.hash = hashPair(j.on, j.ti, j.scope); }
+    if (onMark.corr) base.q.corr = true;
     const where = q.where && compile(q.where, base);
     const gf = group.map(e => compile(e, base));
     const hf = having && compile(having, outScope);
-    const of = order.map(o => ({ f: compile(o.e, outScope), desc: o.desc }));
-    const joins = q.joins.map((j, i) => {
-      const scope = { ...base, tables: tables.slice(0, i + 2) };
-      return { ...j, ti: i + 1, f: j.on && compile(j.on, scope), hash: hashPair(j.on, i + 1, scope) };
-    });
     const items = q.items.map(it => {
-      if (!it.star) return { name: it.name, f: compile(it.e, outScope) };
+      if (!it.star) return { name: it.name, f: compile(it.e, listScope) };
       if (it.q && !tables.some(t => t.alias === it.q)) fail('ER_BAD_TABLE_ERROR', `未知的資料表 '${it.q}'`);
       if (!tables.length) fail('ER_NO_TABLES_USED', 'SELECT * 需要 FROM');
-      return { star: tables.map((t, i) => i).filter(i => !it.q || tables[i].alias === it.q) };
+      return it;
     });
+    const of = order.map(o => ({ f: compile(o.e, listScope), desc: o.desc }));
 
-    let ctxs = [{ r: [], k: [] }], sorted = false;
-    if (tables.length) {
-      const t0 = tables[0], solo = tables.length === 1 && !where && !explain;
-      // 不需讀出資料的快速路徑
-      if (solo && grouped && !group.length && !having && !order.length && q.items.every(i => i.e?.t === 'agg' && i.e.name === 'COUNT' && !i.e.args.length)) {
-        const n = await this._tx(h, [t0.name], 'readonly', tx => req(tx.objectStore(t0.name).count()));
-        const rows = [q.items.map(() => n)].slice(q.offset, q.limit === null ? undefined : q.offset + q.limit);
-        return table(items.map(i => i.name), rows);
-      }
-      const pkOrder = order.length === 0 || (order.length === 1 && !order[0].desc && order[0].e.t === 'col' && (p => p.path === null || (typeof t0.keyPath === 'string' && p.path.join('.') === t0.keyPath))(resolve(order[0].e, base)));
-      const cap = solo && !grouped && !q.distinct && pkOrder && q.limit !== null ? q.offset + q.limit : null;
-      sorted = cap !== null;
-      ctxs = await this._tx(h, tables.map(t => t.name), 'readonly', async tx => {
-        let left = (await fetchRows(tx, t0, plan(t0, 0, base, q.where), explain, cap)).map(x => ({ r: [x.v], k: [x.k] }));
-        for (const j of joins) {
-          const t = tables[j.ti];
-          const right = await fetchRows(tx, t, j.type === 'inner' ? plan(t, j.ti, base, q.where) : { type: 'ALL', key: null, ranges: null }, explain, null, j.hash ? 'hash join' : '');
-          left = joinRows(left, right, j);
-        }
-        return left;
-      });
-      if (explain) return null;
-    } else if (explain) { explain.push([null, null, null, null, 'No tables used']); return null; }
-
-    if (where) ctxs = ctxs.filter(c => truth(where(c)));
-    if (grouped) {
-      if (group.length) {
-        const m = new Map();
-        for (const c of ctxs) { const k = groupKey(gf.map(f => f(c))); const g = m.get(k); g ? g.push(c) : m.set(k, [c]); }
-        ctxs = [...m.values()].map(g => ({ ...g[0], g }));
-      } else ctxs = [{ ...(ctxs[0] || { r: tables.map(() => null), k: tables.map(() => null) }), g: ctxs }];
-    }
-    if (hf) ctxs = ctxs.filter(c => truth(hf(c)));
-    if (of.length && !sorted) ctxs = sortBy(ctxs.map(c => ({ c, s: of.map(o => o.f(c)) })), of).map(x => x.c);
+    // 讀取資料
+    const t0 = tables[0], solo = tables.length === 1 && !t0.rows && !where && !explain;
+    const pkOrder = () => order.length === 0 || (order.length === 1 && !order[0].desc && order[0].e.t === 'col' && (p => !p.depth && (p.path === null || (typeof t0.keyPath === 'string' && p.path.join('.') === t0.keyPath)))(resolve(order[0].e, base)));
+    const cap = solo && !grouped && !q.distinct && !wins.length && q.limit !== null && pkOrder() ? q.offset + q.limit : null;
     const page = a => q.offset || q.limit !== null ? a.slice(q.offset, q.limit === null ? undefined : q.offset + q.limit) : a;
-    if (!q.distinct) ctxs = page(ctxs);
-
-    const cols = [];
-    for (const it of items) {
-      if (!it.star) { cols.push(it); continue; }
-      for (const i of it.star) for (const n of starCols(tables[i], ctxs.map(c => c.r[i]))) cols.push({ name: n, f: getter({ i, path: n === '_key' ? null : [n] }) });
+    const load = async tx => {
+      const out = [];
+      for (const [i, t] of tables.entries()) {
+        const j = joins[i - 1];
+        out.push(await fetchRows(tx, t, !j || j.type === 'inner' ? plan(t, i, base, q.where) : { type: 'ALL', key: null, ranges: null }, explain, cap, j?.hash ? 'hash join' : ''));
+      }
+      return out;
+    };
+    if (solo && grouped && !group.length && !having && !order.length && q.items.every(i => i.e?.t === 'agg' && i.e.name === 'COUNT' && !i.e.args.length)) { // 不需讀出資料的快速路徑
+      const n = await this._tx(h, [t0.name], 'readonly', tx => req(tx.objectStore(t0.name).count()));
+      return { corr: false, run: () => ({ names: items.map(i => i.name), matrix: page([q.items.map(() => n)]) }) };
     }
-    let matrix = ctxs.map(c => cols.map(x => x.f(c) ?? null));
-    if (q.distinct) { const s = new Set(); matrix = page(matrix.filter(r => { const k = groupKey(r); return !s.has(k) && s.add(k); })); }
-    return table(cols.map(c => c.name), matrix);
+    const src = h ? await this._tx(h, names, 'readonly', load) : await load(null);
+    if (explain) { if (!tables.length) explain.push([null, null, null, null, 'No tables used']); return { corr: false, run: null }; }
+
+    const { corr } = base.q, joined = up => {
+      if (!tables.length) return [{ r: [], k: [], up }];
+      return joins.reduce((l, j) => joinRows(l, src[j.ti], j, up), src[0].map(x => ({ r: [x.v], k: [x.k], up })));
+    };
+    let rows = null, hash = null;
+    const probe = corr && !onMark.corr && tables.length ? corrProbe(q.where, base) : null;
+    const start = up => {
+      if (!corr || onMark.corr) return joined(up);
+      rows ??= joined(null);
+      let c = rows;
+      if (probe) {
+        if (!hash) { hash = new Map(); for (const x of rows) { const v = probe.l(x); if (isNil(v)) continue; const b = bucket(v), a = hash.get(b); a ? a.push(x) : hash.set(b, [x]); } }
+        const v = probe.o({ r: [], k: [], up }); c = isNil(v) ? [] : hash.get(bucket(v)) || [];
+      }
+      return c.map(x => ({ ...x, up }));
+    };
+
+    const run = up => {
+      let ctxs = start(up);
+      if (where) ctxs = ctxs.filter(c => truth(where(c)));
+      if (grouped) {
+        if (group.length) {
+          const m = new Map();
+          for (const c of ctxs) { const k = groupKey(gf.map(f => f(c))); const g = m.get(k); g ? g.push(c) : m.set(k, [c]); }
+          ctxs = [...m.values()].map(g => ({ ...g[0], g }));
+        } else ctxs = [{ ...(ctxs[0] || { r: tables.map(() => null), k: tables.map(() => null), up }), g: ctxs }];
+      }
+      if (hf) ctxs = ctxs.filter(c => truth(hf(c)));
+      if (wins.length) { for (const c of ctxs) c.w = []; wins.forEach((w, i) => w.f(ctxs, i)); }
+      if (of.length && cap === null) ctxs = sortBy(ctxs.map(c => ({ c, s: of.map(o => o.f(c)) })), of).map(x => x.c);
+      if (!q.distinct) ctxs = page(ctxs);
+
+      const cols = [], starOf = i => starCols(tables[i], ctxs.map(c => c.r[i])).map(n => ({ i, n }));
+      for (const it of items) {
+        if (!it.star) { cols.push(it); continue; }
+        let list = [];
+        if (it.q) list = starOf(tables.findIndex(t => t.alias === it.q));
+        else tables.forEach((t, i) => { // USING / NATURAL 合併的欄位只列一次，並排在最前面
+          const own = starOf(i), names = joins[i - 1]?.names || [];
+          if (!names.length) { list.push(...own); return; }
+          const merged = x => names.includes(x.n.toLowerCase()), { using } = joins[i - 1].scope;
+          const l = list.filter(merged), first = l.length ? l : own.filter(merged);
+          list = [...first.map(x => ({ ...x, i: using.get(x.n.toLowerCase()).i })), ...list.filter(x => !merged(x)), ...own.filter(x => !merged(x))];
+        });
+        for (const { i, n } of list) cols.push({ name: n, f: getter({ i, path: n === '_key' && !tables[i].rows ? null : [n] }) });
+      }
+      let matrix = ctxs.map(c => cols.map(x => x.f(c) ?? null));
+      if (q.distinct) { const s = new Set(); matrix = page(matrix.filter(r => { const k = groupKey(r); return !s.has(k) && s.add(k); })); }
+      return { names: cols.map(c => c.name), matrix };
+    };
+    return { corr, run };
+  }
+
+  async x_explain({ q }) {
+    const rows = [];
+    if (q.t === 'select') await this._prep(q, null, null, rows);
+    else {
+      const { h, tbl, scope } = await this._target0(q);
+      await this._tx(h, [tbl.name], 'readonly', async tx => { await fetchRows(tx, tbl, plan(tbl, 0, scope, scope.w.where), rows); });
+    }
+    return table(['table', 'type', 'key', 'rows', 'Extra'], rows);
   }
 
   /* 寫入 */
@@ -1266,26 +1659,28 @@ class Connection {
     return { v, key };
   }
 
-  async x_insert(q) {
-    q = await this._subs(q, []);
+  async x_insert(q0) {
+    const top = { ...EMPTY_SCOPE, db: this.database }, q = { ...q0, rows: await this._subs(q0.rows, top) };
+    const sel = q.sel && await this._run(q.sel);
     const h = await this._open(), [tbl] = this._meta(h, [q.table]);
     tbl.alias = q.table;
+    const scope = { tables: [tbl], agg: false, q: {}, newval: true, db: this.database };
+    q.dup = await this._subs(q.dup, scope);
     let cols = q.cols, rows;
     if (q.obj) { const objs = Array.isArray(q.obj) ? q.obj : [q.obj]; rows = objs.map(o => this._row(tbl, Object.keys(o), Object.values(o))); }
     else {
       let vals;
-      if (q.sel) {
-        const r = await this.x_select(q.sel);
-        vals = r.matrix; cols = cols || (tbl.cols ? null : r.fields.map(f => f.name));
-      } else vals = q.rows.map(r => r.map(e => e.t === 'default' ? DEFAULT : compile(e, { ...EMPTY_SCOPE, db: this.database })({ r: [], k: [] })));
+      if (sel) { vals = sel.matrix; cols = cols || (tbl.cols ? null : sel.names); }
+      else vals = q.rows.map(r => r.map(e => e.t === 'default' ? DEFAULT : compile(e, top)({ r: [], k: [] })));
       if (!cols) { if (!tbl.cols) fail('ER_WRONG_VALUE_COUNT', '此資料表沒有欄位定義，INSERT 必須列出欄位名稱'); cols = tbl.cols.map(c => c.name); }
       vals.forEach((v, i) => { if (v.length !== cols.length) fail('ER_WRONG_VALUE_COUNT_ON_ROW', `第 ${i + 1} 列的值數量（${v.length}）與欄位數量（${cols.length}）不符`); });
       rows = vals.map(v => this._row(tbl, cols, v));
     }
-    const dup = q.dup && compileSet(q.dup, { tables: [tbl], agg: false, outer: [], newval: true, db: this.database });
-    if (this._h !== h) return this.x_insert(q); // 期間被其他分頁的升級關閉
-    return this._tx(h, [tbl.name], 'readwrite', async tx => {
-      const st = tx.objectStore(tbl.name);
+    const dup = q.dup && compileSet(q.dup, scope);
+    if (this._h !== h) return this.x_insert(q0); // 期間被其他分頁的升級關閉
+    const names = this._fkTables(h, tbl.name, q.replace || (dup && this._touchesRef(h, tbl.name, dup.cols))), metas = this._meta(h, names);
+    return this._tx(h, names, 'readwrite', async tx => {
+      const w = new Writer(this, tx, metas), st = tx.objectStore(tbl.name);
       let affected = 0, insertId = 0, warn = 0;
       for (const { v, key } of rows) {
         const add = () => new Promise((ok, no) => {
@@ -1293,54 +1688,77 @@ class Connection {
           r.onsuccess = () => ok({ k: r.result });
           r.onerror = ev => { if (isDupErr(r.error)) { ev.preventDefault(); ev.stopPropagation(); ok({ dup: true }); } else no(r.error); };
         });
+        const update = async c => { affected += await writeBack(w, tbl, [{ k: c.k, v: c.v }], dup, { nv: v }) * 2; };
+        try { w.check(tbl, v); await w.needParents(tbl, v); } catch (e) {
+          if (!(e instanceof SQLError)) throw e;
+          const c = dup && e.code === 'ER_NO_REFERENCED_ROW_2' && await conflict(st, tbl, v, key); // 會走 UPDATE 的列不需要父列
+          if (c) { await update(c); continue; }
+          if (q.ignore) { warn++; continue; }
+          throw e;
+        }
         let r = await add();
         if (r.dup && q.replace) {
-          for (let c; r.dup && (c = await conflict(st, tbl, v, key)); r = await add()) { await req(st.delete(c.k)); affected++; }
+          for (let c; r.dup && (c = await conflict(st, tbl, v, key)); r = await add()) { await w.del(tbl, [c]); affected++; }
         } else if (r.dup && q.dup) {
           const c = await conflict(st, tbl, v, key);
-          if (c) { affected += await writeBack(st, tbl, [{ k: c.k, v: c.v }], dup, { nv: v }) * 2; continue; }
+          if (c) { await update(c); continue; }
         } else if (r.dup && q.ignore) { warn++; continue; }
         if (r.dup) throw dupError(await conflict(st, tbl, v, key));
         affected++;
+        if (q.replace) w.deferParents(tbl, v);
         if (tbl.auto && !insertId) insertId = r.k;
       }
+      await w.flush();
       return { result: { affectedRows: affected, insertId, warningStatus: warn, changedRows: 0 } };
     });
   }
+  _touchesRef(h, name, cols) { return [...h.schema.values()].some(r => r.fks?.some(f => f.ref === name && f.refCols.some(c => cols.includes(c)))); }
 
-  async _target(q, tx, tbl, scope, where, order) {
-    let rows = (await fetchRows(tx, tbl, plan(tbl, 0, scope, q.where))).map(x => ({ r: [x.v], k: [x.k] }));
-    if (where) rows = rows.filter(c => truth(where(c)));
-    if (order.length) rows = sortBy(rows.map(c => ({ c, s: order.map(o => o.f(c)) })), order).map(x => x.c);
-    if (q.limit !== null) rows = rows.slice(0, q.limit);
-    return rows.map(c => ({ k: c.k[0], v: c.r[0] }));
-  }
-  async _write(q, fn) {
-    q = await this._subs(q, [q.table.alias]);
+  /** UPDATE、DELETE 的目標表與編譯好的條件 */
+  async _target0(q) {
+    const ctes = q.with ? await this._with(q.with, null) : null;
     const h = await this._open(), [tbl] = this._meta(h, [q.table.name]);
     tbl.alias = q.table.alias;
-    const scope = { tables: [tbl], agg: false, outer: [], db: this.database };
-    const where = q.where && compile(q.where, scope), order = q.order.map(o => ({ f: compile(o.e, scope), desc: o.desc }));
-    const set = q.set && compileSet(q.set, scope);
-    return this._tx(h, [tbl.name], 'readwrite', async tx => fn(tx.objectStore(tbl.name), tbl, await this._target(q, tx, tbl, scope, where, order), set));
+    const scope = { tables: [tbl], agg: false, q: {}, ctes, db: this.database };
+    const where = await this._subs(q.where, scope), order = await this._subs(q.order, scope), set = await this._subs(q.set, scope);
+    if (this._h !== h) return this._target0(q); // 期間被其他分頁的升級關閉
+    scope.w = { where, f: where && compile(where, scope), order: order.map(o => ({ f: compile(o.e, scope), desc: o.desc })), set: set && compileSet(set, scope) };
+    return { h, tbl, scope };
+  }
+  async _write(q, kids, fn) {
+    const { h, tbl, scope } = await this._target0(q), { where, f, order, set } = scope.w;
+    const names = !set || set.cols.some(c => tbl.fks.some(k => k.cols.includes(c))) || this._touchesRef(h, tbl.name, set.cols) ? this._fkTables(h, tbl.name, kids(h, tbl, set)) : [tbl.name];
+    const metas = this._meta(h, names);
+    return this._tx(h, names, 'readwrite', async tx => {
+      let rows = (await fetchRows(tx, tbl, plan(tbl, 0, scope, where))).map(x => ({ r: [x.v], k: [x.k] }));
+      if (f) rows = rows.filter(c => truth(f(c)));
+      if (order.length) rows = sortBy(rows.map(c => ({ c, s: order.map(o => o.f(c)) })), order).map(x => x.c);
+      if (q.limit !== null) rows = rows.slice(0, q.limit);
+      const w = new Writer(this, tx, metas), r = await fn(w, tbl, rows.map(c => ({ k: c.k[0], v: c.r[0] })), set);
+      await w.flush();
+      return r;
+    });
   }
   x_update(q) {
-    return this._write(q, async (st, tbl, rows, set) => {
-      const changed = await writeBack(st, tbl, rows, set, {});
+    return this._write(q, (h, tbl, set) => this._touchesRef(h, tbl.name, set.cols), async (w, tbl, rows, set) => {
+      const changed = await writeBack(w, tbl, rows, set, {});
       return { result: { affectedRows: rows.length, changedRows: changed, insertId: 0, warningStatus: 0 } };
     });
   }
   x_delete(q) {
-    return this._write(q, async (st, tbl, rows) => {
-      await Promise.all(rows.map(x => req(st.delete(x.k))));
+    return this._write(q, () => true, async (w, tbl, rows) => {
+      await w.del(tbl, rows);
       return { result: { affectedRows: rows.length, changedRows: 0, insertId: 0, warningStatus: 0 } };
     });
   }
   async x_truncate(q) {
     const h = await this._open(); this._meta(h, [q.table]);
+    const [r] = this.fkChecks ? this._refsTo(h, q.table) : [];
+    if (r) fail('ER_TRUNCATE_ILLEGAL_FK', `無法清空 '${q.table}'：被 '${r.table}' 的外來鍵 '${r.fk.name}' 參照，請改用 DELETE`);
     await this._tx(h, [q.table], 'readwrite', tx => req(tx.objectStore(q.table).clear()));
     return OK();
   }
+  async x_set(q) { this.fkChecks = q.on; return OK(); }
 
   /* 結構 */
 
@@ -1382,7 +1800,7 @@ class Connection {
       c.key = pk.includes(c.name) ? 'PRI' : ix.some(x => x.unique && !Array.isArray(x.keyPath)) ? 'UNI' : ix.length ? 'MUL' : '';
       if (t.auto && pk[0] === c.name) c.auto = true;
     }
-    return { name, managed: !!t.cols, keyPath: t.keyPath, auto: t.auto, columns, indexes: t.indexes };
+    return { name, managed: !!t.cols, keyPath: t.keyPath, auto: t.auto, columns, indexes: t.indexes, foreignKeys: structuredClone(t.fks), checks: structuredClone(t.checks) };
   }
   async x_describe(q) {
     const d = await this._describe(q.table);
@@ -1401,6 +1819,8 @@ class Connection {
     for (const c of d.columns) L.push('  ' + colText(c));
     if (d.keyPath !== null) L.push(`  PRIMARY KEY (${[].concat(d.keyPath).map(id).join(', ')})`);
     for (const x of d.indexes) L.push(`  ${x.unique ? 'UNIQUE ' : ''}KEY ${id(x.name)} (${[].concat(x.keyPath).map(id).join(', ')})`);
+    for (const f of d.foreignKeys) L.push(`  CONSTRAINT ${id(f.name)} FOREIGN KEY (${f.cols.map(id).join(', ')}) REFERENCES ${id(f.ref)} (${f.refCols.map(id).join(', ')})` + [['DELETE', f.onDelete], ['UPDATE', f.onUpdate]].map(([k, a]) => a === 'NO ACTION' ? '' : ` ON ${k} ${a}`).join(''));
+    for (const c of d.checks) L.push(`  CONSTRAINT ${id(c.name)} CHECK (${c.expr})${c.enforced ? '' : ' NOT ENFORCED'}`);
     return table(['Table', 'Create Table'], [[q.table, `CREATE TABLE ${id(q.table)} (\n${L.join(',\n')}\n)`]]);
   }
 
@@ -1417,17 +1837,54 @@ class Connection {
     const idx = q.idx.map(x => ({ ...x, cols: x.cols.map(n => find(n).name) }));
     checkKeyable(q.cols, [...(pk || []).map(c => c.name), ...idx.flatMap(x => x.cols)]);
     if (new Set(idx.map(x => x.name)).size < idx.length) fail('ER_DUP_KEYNAME', '索引名稱重複');
+    const cols = cleanCols(q.cols), keyPath = pk ? (pk.length > 1 ? pk.map(c => c.name) : pk[0].name) : null;
+    const self = { name: q.table, cols, keyPath, auto: auto.length > 0, indexes: idx.map(x => ({ name: x.name, keyPath: x.cols.length > 1 ? x.cols : x.cols[0], unique: x.unique })), fks: [], checks: [] };
+    for (const fk of q.fks) addConstraint(self, 'fk', fk);
+    for (const c of q.checks) addConstraint(self, 'check', c);
+    const refs = this._refsTo(h, q.table); // 關閉外來鍵檢查時，子表可能比父表先建立
+    this._validate(h, self, new Set(self.fks), refs);
     await this._upgrade((db, tx) => {
       // 沒有主鍵時由 IndexedDB 自動編號，可用 _key 讀取
-      const st = db.createObjectStore(q.table, pk ? { keyPath: pk.length > 1 ? pk.map(c => c.name) : pk[0].name, autoIncrement: auto.length > 0 } : { autoIncrement: true });
-      for (const x of idx) st.createIndex(x.name, x.cols.length > 1 ? x.cols : x.cols[0], { unique: x.unique });
-      schemaStore(db, tx).put({ table: q.table, columns: cleanCols(q.cols) });
+      const st = db.createObjectStore(q.table, pk ? { keyPath, autoIncrement: self.auto } : { autoIncrement: true });
+      for (const x of self.indexes) makeIndex(st, x);
+      const s = schemaStore(db, tx);
+      s.put(schemaRow(self));
+      for (const r of refs) s.put(h.schema.get(r.table));
     });
     return OK();
+  }
+  /**
+   * 檢查表定義裡的 CHECK 與外來鍵（含其他表對它的參照），必要時補上外來鍵欄位的索引。
+   * self 是變更後的定義，fresh 是這次新增的外來鍵，refs 是其他表參照它的外來鍵
+   */
+  _validate(h, self, fresh, refs) {
+    for (const c of self.checks) {
+      try { compileCheck(c, self); } catch (e) { fail(e.code === 'ER_BAD_FIELD_ERROR' ? 'ER_DEPENDENT_BY_CHECK_CONSTRAINT' : e.code, `CHECK 條件 '${c.name}'：${e.message}`); }
+    }
+    const all = this._tables(h);
+    for (const fk of self.fks) {
+      const isNew = fresh.has(fk);
+      fk.cols = fk.cols.map(n => findCol(self.cols, n)?.name || fail(isNew ? 'ER_KEY_COLUMN_DOES_NOT_EXIST' : 'ER_FK_COLUMN_CANNOT_DROP', isNew ? `外來鍵欄位 '${n}' 不存在` : `欄位 '${n}' 是外來鍵 '${fk.name}' 的一部分，請先移除外來鍵`));
+      if (new Set(fk.cols).size < fk.cols.length) fail('ER_WRONG_FK_DEF', `外來鍵 '${fk.name}' 的欄位重複`);
+      checkKeyable(self.cols, fk.cols);
+      if ([fk.onDelete, fk.onUpdate].includes('SET NULL')) for (const n of fk.cols) if (!findCol(self.cols, n).nullable) fail('ER_FK_COLUMN_NOT_NULL', `欄位 '${n}' 是 NOT NULL，外來鍵 '${fk.name}' 不能使用 SET NULL`);
+      const parent = fk.ref === self.name ? self : all.includes(fk.ref) ? this._meta(h, [fk.ref])[0] : null;
+      if (parent) pairKeys(self, fk, parent, isNew);
+      else if (isNew && this.fkChecks) fail('ER_FK_CANNOT_OPEN_PARENT', `外來鍵 '${fk.name}' 參照的資料表 '${fk.ref}' 不存在`);
+      if (keySource(self, fk.cols)) continue;
+      if (!isNew) fail('ER_DROP_INDEX_FK', `外來鍵 '${fk.name}' 需要這個索引，不能移除`);
+      let name = fk.name; while (self.indexes.some(x => x.name === name)) name += '_fk';
+      self.indexes.push({ name, keyPath: fk.cols.length > 1 ? [...fk.cols] : fk.cols[0], unique: false });
+    }
+    for (const { table, fk } of refs) { const [t] = this._meta(h, [table]); pairKeys(t, fk, self, false); }
   }
   async x_drop(q) {
     const h = await this._open(), all = this._tables(h), names = q.tables.filter(n => all.includes(n));
     if (names.length < q.tables.length && !q.ie) fail('ER_BAD_TABLE_ERROR', `未知的資料表 '${q.tables.find(n => !all.includes(n))}'`);
+    if (this.fkChecks) for (const n of names) {
+      const r = this._refsTo(h, n).find(r => !names.includes(r.table));
+      if (r) fail('ER_FK_CANNOT_DROP_PARENT', `無法刪除 '${n}'：被 '${r.table}' 的外來鍵 '${r.fk.name}' 參照`);
+    }
     if (names.length) await this._upgrade((db, tx) => {
       for (const n of new Set(names)) { db.deleteObjectStore(n); if (db.objectStoreNames.contains(SCHEMA)) tx.objectStore(SCHEMA).delete(n); }
     });
@@ -1435,52 +1892,328 @@ class Connection {
   }
   async x_alter(q) {
     const h = await this._open(), [t] = this._meta(h, [q.table]);
-    let cols = t.cols && cleanCols(t.cols), name = q.table;
-    const pk = [].concat(t.keyPath ?? []), idx = new Map(t.indexes.map(x => [x.name, x])), steps = [];
-    for (const a of q.acts) {
-      if (a.a === 'addindex' || (a.a === 'addcol' && a.unique)) a.idx ??= { name: a.col.name, cols: [a.col.name], unique: true };
+    let cols = t.cols && cleanCols(t.cols), name = q.table, pk = [].concat(t.keyPath ?? []), auto = t.auto, recheck = false;
+    const idx = new Map(t.indexes.map(x => [x.name, x])), steps = []; // 每個 step 收到 { db, tx, st }
+    const self = { fks: structuredClone(t.fks), checks: structuredClone(t.checks) }, fresh = new Set(), verify = new Set();
+    const kin = structuredClone(this._refsTo(h, q.table)); // 其他表參照這張表的外來鍵，改名時一併更新
+    const col = n => findCol(cols, n) || fail('ER_BAD_FIELD_ERROR', `未知的欄位 '${n}'`);
+    const place = (c, pos) => {
+      if (!pos) return;
+      cols = cols.filter(x => x !== c);
+      cols.splice(pos.first ? 0 : cols.indexOf(col(pos.after)) + 1, 0, c);
+    };
+    const addCons = (kind, d) => { const x = addConstraint({ ...self, name }, kind, d); if (kind === 'fk') { fresh.add(x); verify.add(x); } else recheck = true; };
+    for (const a0 of q.acts) {
+      const a = { ...a0, col: a0.col && { ...a0.col } };
+      if ((a.a === 'addcol' || a.a === 'modcol') && a.unique) a.idx = { name: a.col.name, cols: [a.col.name], unique: true };
       if (a.a === 'addcol') {
         if (!cols) unsupported('此資料表沒有欄位定義，直接 INSERT 或 UPDATE 新欄位即可');
-        if (cols.some(c => c.name.toLowerCase() === a.col.name.toLowerCase())) fail('ER_DUP_FIELDNAME', `欄位名稱重複 '${a.col.name}'`);
+        if (findCol(cols, a.col.name)) fail('ER_DUP_FIELDNAME', `欄位名稱重複 '${a.col.name}'`);
         const c = a.col;
         let dv = c.default?.now ? coerce(c, new Date()) : c.default;
         if (dv === null && !c.nullable) dv = INT.has(c.type) || REAL.has(c.type) ? 0 : TEXT.has(c.type) ? (c.type === 'ENUM' ? c.args[0] : '') : fail('ER_NO_DEFAULT_FOR_FIELD', `NOT NULL 欄位 '${c.name}' 需要 DEFAULT`);
-        cols.push(c); if (dv !== null) steps.push(st => eachRow(st, v => { v[c.name] = dv; }));
+        cols.push(c); place(c, a.pos);
+        if (dv !== null) steps.push(x => eachRow(x.st, v => { v[c.name] = dv; }));
+      }
+      if (a.a === 'modcol') { // MODIFY、CHANGE、RENAME COLUMN
+        if (!cols) unsupported('此資料表沒有欄位定義，無法修改欄位');
+        const old = col(a.name), c = a.col || { ...old }, inPk = pk.includes(old.name), was = old.name, now = c.name = a.to ?? was;
+        const clash = findCol(cols, now);
+        if (clash && clash !== old) fail('ER_DUP_FIELDNAME', `欄位名稱重複 '${now}'`);
+        if (now === '_key' || now === '_value') fail('ER_WRONG_COLUMN_NAME', `${now} 是保留的虛擬欄位名稱`);
+        if (a.idx) a.idx = { ...a.idx, name: now, cols: [now] };
+        if (inPk) c.nullable = false;
+        if (c.auto && (!inPk || pk.length > 1)) fail('ER_WRONG_AUTO_KEY', 'AUTO_INCREMENT 只能用在單一欄位的主鍵');
+        if (c.auto && !INT.has(c.type)) fail('ER_WRONG_FIELD_SPEC', 'AUTO_INCREMENT 欄位必須是整數');
+        cols[cols.indexOf(old)] = c; place(c, a.pos);
+        const renamed = now !== was, retyped = typeText(c) !== typeText(old), swap = n => n === was ? now : n;
+        const conv = v => {
+          const x = v[was] ?? null, y = retyped ? coerce(c, x) : x;
+          if (y === null && !c.nullable) fail('ER_INVALID_USE_OF_NULL', `欄位 '${now}' 含有 NULL，不能改為 NOT NULL`);
+          delete v[was]; if (y !== null) v[now] = y;
+        };
+        const hit = [...idx.values()].filter(x => [].concat(x.keyPath).includes(was));
+        checkKeyable(cols, inPk || hit.length ? [now] : []);
+        if (renamed) {
+          for (const x of hit) idx.set(x.name, { ...x, keyPath: Array.isArray(x.keyPath) ? x.keyPath.map(swap) : now });
+          for (const k of self.checks) k.expr = rewriteExpr(k.expr, name, was, now);
+          for (const k of self.fks) { k.cols = k.cols.map(swap); if (k.ref === name) k.refCols = k.refCols.map(swap); }
+          for (const k of kin) k.fk.refCols = k.fk.refCols.map(swap);
+          pk = pk.map(swap);
+        }
+        if (retyped) {
+          recheck = true;
+          for (const k of self.fks) if (k.cols.includes(now) || (k.ref === name && k.refCols.includes(now))) verify.add(k);
+          for (const k of kin) if (k.fk.refCols.includes(now)) verify.add(k);
+        }
+        if (inPk && (renamed || retyped || !!c.auto !== !!(old.auto || (auto && pk.length === 1)))) { // 主鍵不能就地修改，重建 object store
+          auto = c.auto; const kp = Array.isArray(t.keyPath) ? [...pk] : pk[0], list = [...idx.values()], gen = auto;
+          steps.push(x => rebuild(x, kp, gen, list, conv));
+        } else if (renamed || retyped || (old.nullable && !c.nullable)) {
+          const list = renamed ? hit.map(x => idx.get(x.name)) : [];
+          steps.push(async x => {
+            for (const i of list) x.st.deleteIndex(i.name);
+            await eachRow(x.st, conv);
+            for (const i of list) makeIndex(x.st, i);
+          });
+        }
       }
       if (a.a === 'dropcol') {
         if (!cols) unsupported('此資料表沒有欄位定義，無法 DROP COLUMN');
-        const c = cols.find(c => c.name.toLowerCase() === a.name.toLowerCase()) || fail('ER_CANT_DROP_FIELD_OR_KEY', `欄位 '${a.name}' 不存在`);
-        if (pk.includes(c.name)) unsupported('IndexedDB 建立後不能移除主鍵欄位');
+        const c = findCol(cols, a.name) || fail('ER_CANT_DROP_FIELD_OR_KEY', `欄位 '${a.name}' 不存在`);
+        if (pk.includes(c.name)) unsupported('不能移除主鍵欄位');
         if (cols.length === 1) fail('ER_CANT_REMOVE_ALL_FIELDS', '不能移除最後一個欄位，請改用 DROP TABLE');
         cols = cols.filter(x => x !== c);
         const gone = [...idx.values()].filter(x => [].concat(x.keyPath).includes(c.name)).map(x => x.name);
         gone.forEach(n => idx.delete(n));
-        steps.push(st => { gone.forEach(n => st.deleteIndex(n)); return eachRow(st, v => { delete v[c.name]; }); });
+        steps.push(x => { gone.forEach(n => x.st.deleteIndex(n)); return eachRow(x.st, v => { delete v[c.name]; }); });
       }
       if (a.idx) {
-        const x = a.idx;
+        const x = { ...a.idx };
         if (idx.has(x.name)) fail('ER_DUP_KEYNAME', `索引名稱重複 '${x.name}'`);
-        if (cols) { x.cols = x.cols.map(n => (cols.find(c => c.name.toLowerCase() === n.toLowerCase()) || fail('ER_KEY_COLUMN_DOES_NOT_EXIST', `索引欄位 '${n}' 不存在`)).name); checkKeyable(cols, x.cols); }
-        const kp = x.cols.length > 1 ? x.cols : x.cols[0];
-        idx.set(x.name, { name: x.name, keyPath: kp, unique: x.unique });
-        steps.push(st => { st.createIndex(x.name, kp, { unique: x.unique }); });
+        if (cols) { x.cols = x.cols.map(n => (findCol(cols, n) || fail('ER_KEY_COLUMN_DOES_NOT_EXIST', `索引欄位 '${n}' 不存在`)).name); checkKeyable(cols, x.cols); }
+        const def = { name: x.name, keyPath: x.cols.length > 1 ? x.cols : x.cols[0], unique: x.unique };
+        idx.set(x.name, def);
+        steps.push(x => { makeIndex(x.st, def); });
       }
       if (a.a === 'dropindex') {
         if (!idx.delete(a.name)) fail('ER_CANT_DROP_FIELD_OR_KEY', `索引 '${a.name}' 不存在`);
-        steps.push(st => { st.deleteIndex(a.name); });
+        steps.push(x => { x.st.deleteIndex(a.name); });
+      }
+      if (a.fk || a.check || a.checks?.length) {
+        if (!cols) unsupported('此資料表沒有欄位定義，不能新增外來鍵或 CHECK');
+        if (a.fk) addCons('fk', a.a === 'modcol' ? { ...a.fk, cols: [a.col.name] } : a.fk);
+        for (const c of [a.check, ...(a.checks || [])]) if (c) addCons('check', c);
+      }
+      if (a.a === 'dropcons') {
+        const drop = k => { const i = self[k].findIndex(x => x.name.toLowerCase() === a.name.toLowerCase()); if (i >= 0) { const [x] = self[k].splice(i, 1); fresh.delete(x); verify.delete(x); } return i >= 0; };
+        if (!(a.kind !== 'check' && drop('fks')) && !(a.kind !== 'fk' && drop('checks'))) fail('ER_CANT_DROP_FIELD_OR_KEY', `條件約束 '${a.name}' 不存在`);
       }
       if (a.a === 'rename') {
         if (a.to === SCHEMA || (a.to !== name && h.db.objectStoreNames.contains(a.to))) fail('ER_TABLE_EXISTS_ERROR', `資料表 '${a.to}' 已經存在`);
-        name = a.to; steps.push(st => { st.name = a.to; });
+        for (const k of self.fks) if (k.ref === name) k.ref = a.to;
+        for (const k of kin) k.fk.ref = a.to;
+        name = a.to; steps.push(x => { x.st.name = a.to; });
       }
     }
+    if (cols) {
+      Object.assign(self, { name, cols, auto, keyPath: t.keyPath === null ? null : Array.isArray(t.keyPath) ? pk : pk[0], indexes: [...idx.values()] });
+      const before = self.indexes.length;
+      this._validate(h, self, fresh, name === q.table ? kin : [...kin, ...this._refsTo(h, name)]);
+      for (const x of self.indexes.slice(before)) steps.push(c => { makeIndex(c.st, x); });
+    }
     await this._upgrade(async (db, tx) => {
-      const st = tx.objectStore(q.table);
-      if (cols) { const s = schemaStore(db, tx); if (name !== q.table) s.delete(q.table); s.put({ table: name, columns: cols }); }
-      for (const f of steps) await f(st);
+      const x = { db, tx, st: tx.objectStore(q.table) };
+      for (const f of steps) await f(x);
+      if (!cols) return;
+      const s = schemaStore(db, tx);
+      if (name !== q.table) s.delete(q.table);
+      s.put(schemaRow(self));
+      for (const n of new Set(kin.map(k => k.table))) s.put({ ...h.schema.get(n), fks: h.schema.get(n).fks.map(f => kin.find(k => k.table === n && k.fk.name === f.name)?.fk || f) });
+      if (recheck && self.checks.length) { const check = rowCheck(self); for (const v of await req(x.st.getAll())) check(v); }
+      if (this.fkChecks) for (const v of verify) {
+        const fk = v.fk || v, child = v.fk ? this._metaIn(tx, h, v.table) : self, parent = fk.ref === name ? self : db.objectStoreNames.contains(fk.ref) ? this._metaIn(tx, h, fk.ref) : null;
+        if (parent) await verifyFk(tx, child, fk, parent);
+      }
     });
     return OK();
   }
+  _metaIn(tx, h, name) { return describeStore(tx.objectStore(name), h.schema.get(name)); }
+}
+
+/* ───────────── 條件約束 ───────────── */
+
+const findCol = (cols, n) => cols.find(c => c.name.toLowerCase() === n.toLowerCase());
+const makeIndex = (st, x) => st.createIndex(x.name, x.keyPath, { unique: x.unique, multiEntry: !!x.multiEntry });
+const schemaRow = t => ({ table: t.name, columns: cleanCols(t.cols), fks: t.fks, checks: t.checks });
+
+/** 加入外來鍵或 CHECK，沒有名稱時自動命名 */
+function addConstraint(t, kind, def) {
+  const list = kind === 'fk' ? t.fks : t.checks, d = { ...def }, taken = n => list.some(x => x.name.toLowerCase() === n.toLowerCase());
+  if (d.name) { if (taken(d.name)) fail(kind === 'fk' ? 'ER_FK_DUP_NAME' : 'ER_CHECK_CONSTRAINT_DUP_NAME', `條件約束名稱重複 '${d.name}'`); }
+  else for (let i = 1; !d.name || taken(d.name); i++) d.name = `${t.name}_${kind === 'fk' ? 'ibfk' : 'chk'}_${i}`;
+  if (kind === 'check') d.expr = rewriteExpr(d.expr, t.name);
+  list.push(d);
+  return d;
+}
+/** 去掉運算式裡的「本表.」前綴；給 from 與 to 時將欄位改名 */
+function rewriteExpr(src, table, from, to) {
+  const ts = tokenize(src); let out = '', at = 0;
+  const id = t => t.t === 'id' || t.t === 'qid', dot = t => t?.t === 'op' && t.v === '.';
+  ts.forEach((t, i) => {
+    if (!id(t) || dot(ts[i - 1])) { if (!(id(t) && ts[i - 2]?.cut)) return; }
+    if (dot(ts[i + 1]) && t.v === table && id(ts[i + 2])) { out += src.slice(at, t.s); at = ts[i + 1].e; t.cut = true; return; }
+    if (from && t.v.toLowerCase() === from.toLowerCase() && !(ts[i + 1].t === 'op' && ts[i + 1].v === '(')) { out += src.slice(at, t.s) + escapeId(to); at = t.e; }
+  });
+  return out + src.slice(at);
+}
+function compileCheck(c, tbl) {
+  const p = new Parser(c.expr), e = p.expr();
+  if (p.tok.t !== 'eof') p.err();
+  if (has(e, x => x.t === 'sub' || x.sub || x.t === 'agg' || x.t === 'win')) unsupported('CHECK 不可使用子查詢、彙總函式或視窗函式');
+  const scope = { ...EMPTY_SCOPE, tables: [{ ...tbl, alias: tbl.name }] };
+  mapAst(e, x => { if (x.t === 'col' && tbl.auto && resolve(x, scope).path?.[0] === tbl.keyPath) fail('ER_CHECK_CONSTRAINT_REFERS_AUTO_INCREMENT_COLUMN', '不可參照 AUTO_INCREMENT 欄位'); });
+  return compile(e, scope);
+}
+function rowCheck(tbl) {
+  const list = tbl.checks.filter(c => c.enforced).map(c => ({ name: c.name, f: compileCheck(c, tbl) }));
+  return v => { for (const c of list) if (truth(c.f({ r: [v], k: [] })) === false) fail('ER_CHECK_CONSTRAINT_VIOLATED', `違反 CHECK 條件 '${c.name}'`); };
+}
+
+/** 鍵恰好由 cols 組成的主鍵或索引；key() 把依 cols 排列的值轉成它的鍵 */
+function keySource(t, cols, unique) {
+  const srcs = [{ name: null, keyPath: t.keyPath, unique: true }, ...t.indexes.filter(x => !x.multiEntry)];
+  for (const s of srcs) {
+    const kp = [].concat(s.keyPath ?? []);
+    if ((unique && !s.unique) || kp.length !== cols.length || !kp.every(k => cols.includes(k))) continue;
+    return { open: st => s.name === null ? st : st.index(s.name), key: vals => { const a = kp.map(k => vals[cols.indexOf(k)]); return Array.isArray(s.keyPath) ? a : a[0]; } };
+  }
+  return null;
+}
+const keyKind = c => INT.has(c.type) ? 'INT' : REAL.has(c.type) ? 'REAL' : TEXT.has(c.type) ? 'TEXT' : c.type;
+function pairKeys(child, fk, parent, isNew) {
+  if (!parent.cols) unsupported(`資料表 '${parent.name}' 沒有欄位定義，不能被外來鍵參照`);
+  fk.refCols = fk.refCols.map(n => findCol(parent.cols, n)?.name || fail(isNew ? 'ER_FK_NO_COLUMN_PARENT' : 'ER_FK_COLUMN_CANNOT_DROP_CHILD', isNew ? `資料表 '${parent.name}' 沒有欄位 '${n}'` : `欄位 '${n}' 被 '${child.name}' 的外來鍵 '${fk.name}' 參照`));
+  if (!keySource(parent, fk.refCols, true)) fail(isNew ? 'ER_FK_NO_INDEX_PARENT' : 'ER_DROP_INDEX_FK', `外來鍵 '${fk.name}' 參照的 '${parent.name}' (${fk.refCols.join(', ')}) 必須是主鍵或 UNIQUE 索引`);
+  fk.cols.forEach((n, i) => {
+    const a = findCol(child.cols, n), b = findCol(parent.cols, fk.refCols[i]);
+    if (keyKind(a) !== keyKind(b)) fail('ER_FK_INCOMPATIBLE_COLUMNS', `外來鍵 '${fk.name}' 的欄位 '${n}'（${a.type}）與 '${fk.refCols[i]}'（${b.type}）型別不相容`);
+  });
+}
+/** 依序取值；任一為 NULL 時回傳 null，代表沒有參照（MATCH SIMPLE） */
+const valsOf = (v, cols) => { const a = cols.map(c => v[c]); return a.some(isNil) ? null : a; };
+const noParent = (t, fk) => new SQLError('ER_NO_REFERENCED_ROW_2', `'${t.name}' 的外來鍵 '${fk.name}' 在 '${fk.ref}' (${fk.refCols.join(', ')}) 找不到對應的資料`);
+async function verifyFk(tx, child, fk, parent) {
+  const src = keySource(parent, fk.refCols, true), at = src.open(tx.objectStore(parent.name)), seen = new Set();
+  for (const v of await req(tx.objectStore(child.name).getAll())) {
+    const a = valsOf(v, fk.cols), k = a && groupKey(a);
+    if (!a || seen.has(k)) continue;
+    seen.add(k);
+    if (await req(at.getKey(src.key(a))) === undefined) throw noParent(child, fk);
+  }
+}
+
+/** 一個敘述的寫入：CHECK、外來鍵檢查與連鎖動作，全部在同一個交易內 */
+class Writer {
+  constructor(conn, tx, metas) {
+    this.tx = tx; this.on = conn.fkChecks; this.t = new Map(metas.map(t => [t.name, t]));
+    this.pend = new Map(); this.seen = new Set(); this.checks = new Map();
+  }
+  check(t, v) {
+    if (!t.checks.length) return;
+    if (!this.checks.has(t.name)) this.checks.set(t.name, rowCheck(t));
+    this.checks.get(t.name)(v);
+  }
+  kids(t) { return this.on && t.cols ? [...this.t.values()].flatMap(c => c.fks.filter(f => f.ref === t.name).map(fk => ({ c, fk }))) : []; }
+  async hasParent(fk, vals) {
+    const p = this.t.get(fk.ref), src = p && keySource(p, fk.refCols, true);
+    return !!src && await req(src.open(this.tx.objectStore(p.name)).getKey(src.key(vals))) !== undefined;
+  }
+  async rows(c, cols, vals) {
+    const src = keySource(c, cols), st = this.tx.objectStore(c.name), at = src ? src.open(st) : st, r = src ? IDBKeyRange.only(src.key(vals)) : null;
+    const [v, k] = await Promise.all([req(at.getAll(r)), req(at.getAllKeys(r))]), want = groupKey(vals);
+    return v.map((v, i) => ({ v, k: k[i] })).filter(x => src || (a => a && groupKey(a) === want)(valsOf(x.v, cols)));
+  }
+  /** 新增前檢查父列存在；參照自己這一列也算 */
+  async needParents(t, v) {
+    if (this.on) for (const fk of t.fks) {
+      const a = valsOf(v, fk.cols); if (!a) continue;
+      const k = groupKey([t.name, fk.name, ...a]);
+      if (this.seen.has(k)) continue;
+      const own = fk.ref === t.name && valsOf(v, fk.refCols);
+      if (own && groupKey(own) === groupKey(a)) continue;
+      if (!await this.hasParent(fk, a)) throw noParent(t, fk);
+      this.seen.add(k);
+    }
+  }
+  deferParents(t, v) { if (this.on) for (const fk of t.fks) this.defer(t, fk, valsOf(v, fk.cols), false); }
+  /** 敘述結束時再確認：仍有子列使用這組值，父列卻不存在，就是違規 */
+  defer(c, fk, vals, fromParent) { if (vals) this.pend.set(groupKey([c.name, fk.name, ...vals]), { c, fk, vals, fromParent }); }
+  async flush() {
+    await Promise.all([...this.pend.values()].map(async ({ c, fk, vals, fromParent }) => {
+      if (await this.hasParent(fk, vals) || !(await this.rows(c, fk.cols, vals)).length) return;
+      throw fromParent ? new SQLError('ER_ROW_IS_REFERENCED_2', `無法刪除或更新 '${fk.ref}'：仍被 '${c.name}' 的外來鍵 '${fk.name}' 參照`) : noParent(c, fk);
+    }));
+  }
+  async del(t, rows) {
+    if (!rows.length) return;
+    const st = this.tx.objectStore(t.name);
+    await Promise.all(rows.map(x => req(st.delete(x.k))));
+    for (const { c, fk } of this.kids(t)) {
+      const keys = rows.map(x => valsOf(x.v, fk.refCols)).filter(Boolean);
+      if (fk.onDelete !== 'CASCADE' && fk.onDelete !== 'SET NULL') { for (const a of keys) this.defer(c, fk, a, true); continue; }
+      const hit = [].concat(...await Promise.all(keys.map(a => this.rows(c, fk.cols, a))));
+      if (fk.onDelete === 'CASCADE') await this.del(c, hit);
+      else await this.change(c, hit.map(x => { const n = structuredClone(x.v); for (const k of fk.cols) delete n[k]; return { ...x, n }; }));
+    }
+  }
+  /** 寫回 [{ k, v: 舊值, n: 新值 }]；主鍵改變時先刪舊列再新增 */
+  async change(t, list) {
+    if (!list.length) return;
+    const st = this.tx.objectStore(t.name), puts = [], moves = [];
+    for (const { k, n } of list) {
+      this.check(t, n);
+      if (t.keyPath === null) { puts.push({ n, k }); continue; }
+      const nk = keyOf(n, t.keyPath);
+      try { indexedDB.cmp(nk, nk); } catch { fail('ER_BAD_NULL_ERROR', '主鍵不可為 NULL 或無效的值'); }
+      if (keyEq(nk, k)) puts.push({ n }); else moves.push({ n, k });
+    }
+    for (const m of moves) await req(st.delete(m.k));
+    const go = async (r, n, k) => {
+      const err = await new Promise((ok, no) => {
+        r.onsuccess = () => ok(null);
+        r.onerror = ev => { if (isDupErr(r.error)) { ev.preventDefault(); ev.stopPropagation(); ok(r.error); } else no(r.error); };
+      });
+      if (err) throw dupError(await conflict(st, t, n, undefined, k));
+    };
+    for (const { n, k } of puts) await go(k === undefined ? st.put(n) : st.put(n, k), n, k ?? (t.keyPath !== null ? keyOf(n, t.keyPath) : undefined));
+    for (const m of moves) await go(st.add(m.n), m.n);
+    if (!this.on) return;
+    const moved = (x, cols) => { const a = valsOf(x.v, cols), b = valsOf(x.n, cols); return a && b && groupKey(a) === groupKey(b) ? null : { a, b }; };
+    for (const fk of t.fks) for (const x of list) { const m = moved(x, fk.cols); if (m) this.defer(t, fk, m.b, false); }
+    for (const { c, fk } of this.kids(t)) {
+      const hit = [];
+      for (const x of list) {
+        const m = moved(x, fk.refCols); if (!m?.a) continue;
+        if (fk.onUpdate !== 'CASCADE' && fk.onUpdate !== 'SET NULL') { this.defer(c, fk, m.a, true); continue; }
+        for (const kid of await this.rows(c, fk.cols, m.a)) {
+          const n = structuredClone(kid.v);
+          fk.cols.forEach((k, i) => {
+            const y = fk.onUpdate === 'CASCADE' ? x.n[fk.refCols[i]] : null;
+            if (isNil(y) && !findCol(c.cols, k).nullable) fail('ER_BAD_NULL_ERROR', `欄位 '${k}' 不可為 NULL`);
+            if (isNil(y)) delete n[k]; else n[k] = y;
+          });
+          hit.push({ ...kid, n });
+        }
+      }
+      await this.change(c, hit);
+    }
+  }
+}
+
+/** 以新的主鍵定義重建 object store，並保留自動編號的進度 */
+async function rebuild(x, keyPath, auto, indexes, conv) {
+  const { db, st: old } = x, { name } = old;
+  let tmp = name + '__rebuild'; while (db.objectStoreNames.contains(tmp)) tmp += '_';
+  const st = db.createObjectStore(tmp, { keyPath, autoIncrement: !!auto });
+  await new Promise((ok, no) => {
+    const r = old.openCursor();
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => {
+      const c = r.result; if (!c) return ok();
+      const v = c.value;
+      try { conv(v); const a = st.add(v); a.onerror = () => no(a.error); } catch (e) { return no(e); }
+      c.continue();
+    };
+  });
+  if (auto && old.autoIncrement) {
+    const last = await req(old.add({})) - 1;
+    if (last > 0 && await req(st.getKey(last)) === undefined) { await req(st.put({ [keyPath]: last })); await req(st.delete(last)); }
+  }
+  db.deleteObjectStore(name);
+  st.name = name;
+  for (const i of indexes) makeIndex(st, i);
+  x.st = st;
 }
 
 /* ───────────── 執行期輔助 ───────────── */
@@ -1493,9 +2226,9 @@ function table(names, matrix) {
 }
 const schemaStore = (db, tx) => db.objectStoreNames.contains(SCHEMA) ? tx.objectStore(SCHEMA) : db.createObjectStore(SCHEMA, { keyPath: 'table' });
 
-function describeStore(st, cols) {
+function describeStore(st, rec) {
   return {
-    name: st.name, alias: st.name, keyPath: st.keyPath && typeof st.keyPath === 'object' ? [...st.keyPath] : st.keyPath, auto: st.autoIncrement, cols: cols || null,
+    name: st.name, alias: st.name, keyPath: st.keyPath && typeof st.keyPath === 'object' ? [...st.keyPath] : st.keyPath, auto: st.autoIncrement, cols: rec?.columns || null, fks: rec?.fks || [], checks: rec?.checks || [],
     indexes: [...st.indexNames].map(n => { const x = st.index(n); return { name: n, keyPath: x.keyPath && typeof x.keyPath === 'object' ? [...x.keyPath] : x.keyPath, unique: x.unique, multiEntry: x.multiEntry }; }),
   };
 }
@@ -1508,7 +2241,8 @@ function eachRow(st, fn) {
     r.onerror = () => no(r.error);
     r.onsuccess = () => {
       const c = r.result; if (!c) return ok();
-      const v = c.value; fn(v);
+      const v = c.value;
+      try { fn(v); } catch (e) { return no(e); }
       const u = c.update(v); u.onerror = () => no(u.error);
       c.continue();
     };
@@ -1517,6 +2251,10 @@ function eachRow(st, fn) {
 
 /** 讀取一個表符合計畫的列。explain 有給時只記錄計畫與列數 */
 async function fetchRows(tx, tbl, pl, explain, cap = null, extra = '') {
+  if (tbl.rows) { // 衍生表或 CTE：資料已在記憶體
+    if (explain) { explain.push([tbl.alias, 'ALL', null, tbl.rows.length, ['derived', extra].filter(Boolean).join('; ')]); return []; }
+    return tbl.rows;
+  }
   const st = tx.objectStore(tbl.name);
   let src = pl.key && pl.key !== 'PRIMARY' ? st.index(pl.key) : st;
   if (pl.check && pl.ranges.length) { // 無結構描述的表：索引裡有其他型別的鍵時，索引查詢會漏掉 '1' = 1 這類相等
@@ -1540,12 +2278,42 @@ function hashPair(on, ti, scope) {
   for (const n of conjuncts(on)) {
     if (n.t !== 'bin' || n.op !== '=' || n.a.t !== 'col' || n.b.t !== 'col') continue;
     const a = resolve(n.a, scope), b = resolve(n.b, scope);
+    if (a.depth || b.depth) continue;
     if (a.i < ti && b.i === ti) return { l: getter(a), r: getter(b) };
     if (b.i < ti && a.i === ti) return { l: getter(b), r: getter(a) };
   }
   return null;
 }
-function joinRows(left, right, j) {
+/** WHERE 裡「本層欄位 = 只用到外層的運算式」的條件，讓相關子查詢用雜湊找列而不必每次全掃 */
+function corrProbe(where, scope) {
+  const local = n => has(n, x => ['agg', 'win', 'subq', 'newval'].includes(x.t) || (x.t === 'fn' && (x.name === 'RAND' || x.name === 'UUID')) || (x.t === 'col' && !resolve(x, scope).depth));
+  const outer = n => has(n, x => x.t === 'col') && !local(n);
+  for (const n of conjuncts(where)) {
+    if (n.t !== 'bin' || n.op !== '=') continue;
+    for (const [a, b] of [[n.a, n.b], [n.b, n.a]]) if (a.t === 'col' && !resolve(a, scope).depth && outer(b)) return { l: compile(a, scope), o: compile(b, scope) };
+  }
+  return null;
+}
+/** 將 USING / NATURAL 轉成 ON 條件，並回傳合併後的欄位對照 */
+function mergeCols(j, tables, scope) {
+  const ti = scope.tables.length, right = tables[ti], using = new Map(scope.using);
+  let names = j.using;
+  if (j.natural) {
+    if (tables.slice(0, ti + 1).some(t => !t.cols)) unsupported('沒有欄位定義的資料表不能使用 NATURAL JOIN，請改用 USING 或 ON');
+    names = right.cols.map(c => c.name).filter(n => scope.tables.some((t, i) => colIn(t, i, [n])));
+  }
+  if (!names) return { on: j.on, using, names: [] };
+  let on = null;
+  names = names.map(n => {
+    const a = resolve({ q: [], n }, { ...scope, parent: null }), b = colIn(right, ti, [n]) || fail('ER_BAD_FIELD_ERROR', `未知的欄位 '${right.alias}.${n}'`);
+    const e = { t: 'bin', op: '=', a: { t: 'col', q: [], n, at: a }, b: { t: 'col', q: [], n, at: b } }, k = n.toLowerCase(), old = using.get(k);
+    on = on ? { t: 'bin', op: 'AND', a: on, b: e } : e;
+    using.set(k, { i: j.type === 'right' ? ti : a.i, set: new Set([...(old ? old.set : [a.i]), ti]) });
+    return k;
+  });
+  return { on, using, names };
+}
+function joinRows(left, right, j, up) {
   const out = [], hit = new Set(), n = j.ti;
   let map = null;
   if (j.hash) {
@@ -1560,16 +2328,27 @@ function joinRows(left, right, j) {
     let any = false, cand = right;
     if (map) { const v = j.hash.l(l); cand = isNil(v) ? [] : map.get(bucket(v)) || []; }
     for (const x of cand) {
-      const c = { r: [...l.r, x.v], k: [...l.k, x.k] };
+      const c = { r: [...l.r, x.v], k: [...l.k, x.k], up };
       if (j.f && !truth(j.f(c))) continue;
       any = true; if (j.type === 'right') hit.add(x);
       out.push(c);
     }
-    if (!any && j.type === 'left') out.push({ r: [...l.r, null], k: [...l.k, null] });
+    if (!any && j.type === 'left') out.push({ r: [...l.r, null], k: [...l.k, null], up });
   }
-  if (j.type === 'right') for (const x of right) if (!hit.has(x)) out.push({ r: [...Array(n).fill(null), x.v], k: [...Array(n).fill(null), x.k] });
+  if (j.type === 'right') for (const x of right) if (!hit.has(x)) out.push({ r: [...Array(n).fill(null), x.v], k: [...Array(n).fill(null), x.k], up });
   return out;
 }
+
+/** 把查詢結果包裝成可放在 FROM 的表 */
+function derived({ names, matrix }, alias, cols) {
+  if (cols && cols.length !== names.length) fail('ER_VIEW_WRONG_LIST', `'${alias}' 的欄位清單有 ${cols.length} 個，查詢結果有 ${names.length} 個`);
+  names = cols || names;
+  const seen = new Set();
+  for (const n of names) { const k = n.toLowerCase(); if (seen.has(k)) fail('ER_DUP_FIELDNAME', `'${alias}' 的欄位名稱重複 '${n}'，請取別名`); seen.add(k); }
+  return { name: alias, alias, keyPath: null, auto: false, indexes: [], fks: [], checks: [], cols: names.map(name => ({ name })), rows: matrix.map(m => ({ v: Object.fromEntries(names.map((n, i) => [n, m[i]])), k: null })) };
+}
+/** 查詢的 FROM（含巢狀）是否用到某個名稱 */
+const usesTable = (n, name) => Array.isArray(n) ? n.some(x => usesTable(x, name)) : isPlain(n) && n.t !== 'lit' && ((n.ref && n.name === name) || Object.values(n).some(x => usesTable(x, name)));
 
 function starCols(t, vals) {
   if (t.cols) return t.cols.map(c => c.name);
@@ -1592,7 +2371,7 @@ function inferCols(t, vals) {
   });
 }
 const quote = s => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\0/g, '\\0') + "'";
-const typeText = c => c.type.toLowerCase() + (c.args ? `(${c.args.map(a => typeof a === 'string' ? quote(a) : a).join(',')})` : '');
+const typeText = c => c.type.toLowerCase() + (c.args ? `(${c.args.map(a => typeof a === 'string' ? quote(a) : a).join(',')})` : '') + (c.unsigned ? ' unsigned' : '');
 const colText = c => [escapeId(c.name), typeText(c), c.nullable ? '' : 'NOT NULL', c.auto ? 'AUTO_INCREMENT' : '',
   isNil(c.default) ? '' : 'DEFAULT ' + (c.default.now ? 'CURRENT_TIMESTAMP' : typeof c.default === 'number' ? c.default : quote(toStr(c.default))),
   c.onUpdate ? 'ON UPDATE CURRENT_TIMESTAMP' : '', c.comment ? 'COMMENT ' + quote(c.comment) : ''].filter(Boolean).join(' ');
@@ -1613,7 +2392,7 @@ function compileSet(set, scope) {
     return { path: r.path, col, f: compile(e, scope) };
   });
   const touch = (t.cols || []).filter(c => c.onUpdate && !list.some(s => s.col === c));
-  return (v, k, extra) => { // 回傳新值；沒有變動則回傳 undefined
+  const apply = (v, k, extra) => { // 回傳新值；沒有變動則回傳 undefined
     let n = structuredClone(v), changed = false;
     const ctx = { r: [n], k: [k], ...extra };
     for (const s of list) { // 依序套用，後面的運算式看得到前面的結果（與 MySQL 相同）
@@ -1629,6 +2408,8 @@ function compileSet(set, scope) {
     if (t.cols) dropNulls(n);
     return n;
   };
+  apply.cols = [...list.map(s => s.path[0]), ...touch.map(c => c.name)];
+  return apply;
 }
 /** NULL 以「沒有該屬性」儲存：WebKit 會把 null 放進唯一索引，使多個 NULL 互相衝突 */
 function dropNulls(v) { for (const k in v) if (isNil(v[k])) delete v[k]; }
@@ -1637,30 +2418,12 @@ const same = (a, b) => a === b || (isNil(a) && isNil(b)) || (typeof a === typeof
 const pathGet = (v, p) => p.split('.').reduce((o, k) => o?.[k], v);
 const keyOf = (v, kp) => Array.isArray(kp) ? kp.map(p => pathGet(v, p)) : pathGet(v, kp);
 
-/** 套用 set 並寫回；主鍵改變時先刪舊列再新增。回傳實際變動的列數 */
-async function writeBack(st, tbl, rows, set, extra) {
-  const puts = [], moves = [];
-  for (const { k, v } of rows) {
-    const n = set(v, k, extra);
-    if (n === undefined) continue;
-    if (tbl.keyPath === null) puts.push({ n, k });
-    else {
-      const nk = keyOf(n, tbl.keyPath);
-      try { indexedDB.cmp(nk, nk); } catch { fail('ER_BAD_NULL_ERROR', '主鍵不可為 NULL 或無效的值'); }
-      if (keyEq(nk, k)) puts.push({ n }); else moves.push({ n, k });
-    }
-  }
-  for (const m of moves) await req(st.delete(m.k));
-  const go = async (r, n, k) => {
-    const err = await new Promise((ok, no) => {
-      r.onsuccess = () => ok(null);
-      r.onerror = ev => { if (isDupErr(r.error)) { ev.preventDefault(); ev.stopPropagation(); ok(r.error); } else no(r.error); };
-    });
-    if (err) throw dupError(await conflict(st, tbl, n, undefined, k));
-  };
-  for (const { n, k } of puts) await go(k === undefined ? st.put(n) : st.put(n, k), n, k ?? (tbl.keyPath !== null ? keyOf(n, tbl.keyPath) : undefined));
-  for (const m of moves) await go(st.add(m.n), m.n);
-  return puts.length + moves.length;
+/** 套用 set 並寫回，回傳實際變動的列數 */
+async function writeBack(w, tbl, rows, set, extra) {
+  const list = [];
+  for (const { k, v } of rows) { const n = set(v, k, extra); if (n !== undefined) list.push({ k, v, n }); }
+  await w.change(tbl, list);
+  return list.length;
 }
 
 /** 找出與 v 衝突的既有列；selfKey 是正在更新的列，略過不算 */
