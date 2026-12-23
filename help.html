@@ -5,22 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MyIdxDB Admin 手冊與 API</title>
 <style>
-:root{color-scheme:light dark;--bg:#fff;--fg:#333;--mut:#6b7178;--nav:#f3f3f3;--line:#ccc;--line2:#e3e3e3;--link:#235a81;--th:#d3dce3;--panel:#f7f7f7;--info:#e8eef1;--infol:#3a6c7e;--hov:#e0e9f0}
-@media(prefers-color-scheme:dark){:root{--bg:#1d2024;--fg:#dcdfe3;--mut:#99a1a9;--nav:#24282d;--line:#454b52;--line2:#33383e;--link:#8abde0;--th:#343d46;--panel:#24282d;--info:#22323a;--infol:#4f8296;--hov:#2d3a45}}
+/* 主題：三個網頁（index、help、help.en）的這一段與 head 內的 script 相同，修改時要一起改 */
+:root{color-scheme:light;--bg:#fff;--fg:#1f2730;--mut:#5b6672;--nav:#f6f8fa;--panel:#f8f9fb;--line:#d3d9e0;--line2:#e7ebef;--ctl:#bcc5cf;--link:#1b5e8c;--hov:#e9f0f6;--ok:#edf7ef;--okl:#b9dcc2;--okf:#1d5a34;--err:#fdefed;--errl:#efb8b1;--errf:#8c1d13;--info:#edf4f9;--infol:#b5cfe0;--btn:#fff;--red:#b3261e;--inp:#fff;--brand:#a85408;--sh:#1b2a3a14;--sk:#0a4fae;--ss:#1a6b2f;--sn:#9a4300;--sf:#7038b0;--sc:#5b6672}
+:root[data-theme=dark]{color-scheme:dark;--bg:#181b1f;--fg:#dfe3e8;--mut:#9da7b1;--nav:#131619;--panel:#1e2226;--line:#383f47;--line2:#292e34;--ctl:#4b545e;--link:#8abde0;--hov:#26313b;--ok:#1b2c21;--okl:#355a41;--okf:#a9dbb8;--err:#371f1e;--errl:#74403c;--errf:#ffc1ba;--info:#1d2b35;--infol:#38566a;--btn:#262b31;--red:#ff9a92;--inp:#121518;--brand:#e8964c;--sh:#00000059;--sk:#7fb8f5;--ss:#8fd694;--sn:#f0ab6c;--sf:#cda9f5;--sc:#9da7b1}
+:root[data-theme=sepia]{color-scheme:light;--bg:#fcf7ec;--fg:#3d3126;--mut:#6d5b48;--nav:#f4ebd9;--panel:#f8f0e0;--line:#d9c9aa;--line2:#eadfc8;--ctl:#c3ae88;--link:#8a3f14;--hov:#f0e4cb;--ok:#eef0d3;--okl:#c6cb91;--okf:#4a5010;--err:#fae3d8;--errl:#e2ab97;--errf:#86230f;--info:#f3ead3;--infol:#d3bf94;--btn:#fffbf2;--red:#a3240f;--inp:#fffcf5;--brand:#9f5410;--sh:#5a3c1a1a;--sk:#1c4f8c;--ss:#3f6212;--sn:#994008;--sf:#7a3580;--sc:#6d5b48}
+:root[data-theme=forest]{color-scheme:light;--bg:#fcfefc;--fg:#1f2e25;--mut:#50635a;--nav:#eef5ef;--panel:#f4f9f5;--line:#c5d6ca;--line2:#e0eae2;--ctl:#a6bdae;--link:#17663d;--hov:#deede2;--ok:#e6f5e2;--okl:#abd3a2;--okf:#245218;--err:#fcebe8;--errl:#e9b4ad;--errf:#861f15;--info:#e4f2ee;--infol:#a3cbc0;--btn:#fff;--red:#ab2519;--inp:#fff;--brand:#94560a;--sh:#12382414;--sk:#0b5a8a;--ss:#2c6a1c;--sn:#934500;--sf:#6d3ca3;--sc:#50635a}
+:root[data-theme=midnight]{color-scheme:dark;--bg:#151630;--fg:#e0e2f4;--mut:#a3a6c9;--nav:#0f1024;--panel:#1b1d3b;--line:#373a66;--line2:#272a4d;--ctl:#4c5085;--link:#b7a9ff;--hov:#292b57;--ok:#17322f;--okl:#2f6459;--okf:#a9e6d2;--err:#3b1c32;--errl:#7c3a5a;--errf:#ffc2d7;--info:#1e2750;--infol:#3e4f94;--btn:#24274f;--red:#ff93b0;--inp:#0e0f22;--brand:#f0a35e;--sh:#00000066;--sk:#8db8ff;--ss:#86dcb5;--sn:#f7b57c;--sf:#e0a3f0;--sc:#a3a6c9}
 *{box-sizing:border-box}html{scroll-padding-top:16px}
 body{margin:0;font:15px/1.7 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:var(--fg);background:var(--bg);display:grid;grid-template-columns:240px minmax(0,1fr)}
 a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}:focus-visible{outline:2px solid var(--link);outline-offset:1px}
-nav{background:var(--nav);border-right:1px solid var(--line);padding:14px;position:sticky;top:0;height:100vh;overflow:auto;font-size:13px}
-nav b{display:block;margin:14px 0 2px;color:var(--mut)}nav a{display:block;padding:2px 6px;border-radius:3px}nav a:hover{background:var(--hov)}nav .top{font-size:16px;font-weight:700}
+nav{background:var(--nav);border-right:1px solid var(--line2);padding:16px 12px;position:sticky;top:0;height:100vh;overflow:auto;font-size:13px}
+nav b{display:block;margin:18px 8px 4px;font-size:12px;color:var(--mut)}nav a{display:block;padding:3px 8px;border-radius:5px;color:var(--fg)}nav a:hover{background:var(--hov);color:var(--link);text-decoration:none}nav .top{font-size:14px;font-weight:600}
 main{padding:28px 32px 80px;max-width:900px}
-h1{font-size:26px;margin:0 0 8px}h2{font-size:21px;margin:44px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--line)}h3{font-size:16px;margin:26px 0 6px}
-code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}code{background:var(--panel);border:1px solid var(--line2);border-radius:3px;padding:0 4px}
-pre{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px 14px;overflow-x:auto;line-height:1.55}
-.w{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid var(--line2);padding:5px 10px;text-align:left;vertical-align:top}th{background:var(--th);white-space:nowrap}
-.note{background:var(--info);border:1px solid var(--infol);border-radius:4px;padding:8px 14px;margin:14px 0}
+h1{font-size:28px;line-height:1.25;letter-spacing:-.3px;margin:0 0 10px;text-wrap:balance}h2{font-size:21px;line-height:1.35;margin:52px 0 12px;padding-top:20px;border-top:1px solid var(--line2)}h3{font-size:16px;margin:26px 0 6px}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}code{background:var(--panel);border:1px solid var(--line2);border-radius:4px;padding:1px 4px}
+pre{background:var(--panel);border:1px solid var(--line2);border-radius:6px;padding:12px 16px;overflow-x:auto;line-height:1.55}
+.w{overflow-x:auto;border:1px solid var(--line);border-radius:6px;margin:14px 0}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--line2);padding:7px 12px;text-align:left;vertical-align:top}tbody tr:last-child>*{border-bottom:0}td[rowspan]{border-right:1px solid var(--line2)}th{background:var(--panel);color:var(--mut);font-size:13px;font-weight:600;white-space:nowrap}
+.note{background:var(--info);border:1px solid var(--infol);border-radius:6px;padding:10px 16px;margin:14px 0}
 h3 code{font-size:14px}
 @media(max-width:760px){body{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px 16px 60px}}
 </style>
+<script>
+// 主題選擇存在 localStorage；沒選過或選「跟隨系統」時，依系統設定使用淺色或深色
+const darkMode = matchMedia('(prefers-color-scheme:dark)');
+function applyTheme(name) {
+  if (typeof name !== 'string') try { name = JSON.parse(localStorage.getItem('idbviewer.theme')); } catch { /* 讀不到就跟隨系統 */ }
+  document.documentElement.dataset.theme = ['light', 'dark', 'sepia', 'forest', 'midnight'].includes(name) ? name : darkMode.matches ? 'dark' : 'light';
+}
+applyTheme();
+darkMode.addEventListener('change', applyTheme);
+addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時同步
+</script>
 </head>
 <body>
 <nav aria-label="目錄">
@@ -58,7 +73,7 @@ h3 code{font-size:14px}
 </tbody></table></div>
 <p>在 SQL 分頁按 <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> 執行。多個敘述以分號隔開，遇到錯誤就停止，之前的敘述已經生效。最近 30 筆查詢會保留在「歷史查詢」，每個結果最多顯示 1,000 列。</p>
 
-<p>左側的選單可切換中文與英文，選擇會記在瀏覽器裡。下方顯示 IndexedDB 的使用容量與配額，這是瀏覽器提供的估計值，刪除資料後可能過一段時間才會下降。Firefox 與 Safari 只提供整個來源的總用量。</p>
+<p>左側的選單可切換語言與主題，選擇會記在瀏覽器裡。語言預設為英文；主題有淺色、深色、復古紙張、森林、午夜五種，預設跟隨系統的淺色或深色設定，手冊也會套用相同的主題。下方顯示 IndexedDB 的使用容量與配額，這是瀏覽器提供的估計值，刪除資料後可能過一段時間才會下降。Firefox 與 Safari 只提供整個來源的總用量。</p>
 
 <h2 id="playground">SQL Playground</h2>
 <p>按右上角的「SQL Playground」開關右側面板，拖曳左緣可調整寬度。每個分頁就是一個 <code>.sql</code> 檔：</p>
