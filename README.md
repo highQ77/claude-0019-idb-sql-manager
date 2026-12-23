@@ -9,13 +9,13 @@
 用 MySQL 語法操作瀏覽器的 IndexedDB。包含兩個部分：
 
 - **`idb-sql.js`**：JavaScript 函式庫，用法比照 Node.js 的 `mysql2/promise`。
-- **MyIdxDB Admin**（`index.html`）：以它為基礎的網頁管理介面，可瀏覽、編輯、查詢、匯出與匯入資料。
+- **MyIdxDB Admin**（`index.html`）：以它為基礎的網頁管理介面，可瀏覽、編輯、查詢、匯出與匯入資料。提供中文與英文介面、SQL 語法高亮與程式碼提示，以及可存放多個 `.sql` 檔的 SQL Playground。
 
 零相依，不需要伺服器程式，也不需要安裝或建置。
 
 ## 使用管理介面
 
-1. 把 `index.html`、`idb-sql.min.js`、`help.html` 放在同一個資料夾。
+1. 把 `index.html`、`idb-sql.min.js`、`help.html`、`help.en.html` 放在同一個資料夾。
 2. 用瀏覽器開啟 `index.html`。
 3. 按「建立範例資料庫 demo_shop」取得試玩資料，或自行建立資料庫。
 
@@ -67,7 +67,7 @@
 </script>
 ```
 
-具名匯出有 `createConnection`、`escape`、`escapeId`、`parse`、`SQLError`，預設匯出為包含這些項目的 `IDBSQL` 物件。瀏覽器通常不允許從 `file://` 載入 ES module，請透過 HTTP 伺服器開啟網頁。
+具名匯出有 `createConnection`、`setLanguage`、`escape`、`escapeId`、`parse`、`SQLError`，預設匯出為包含這些項目的 `IDBSQL` 物件。瀏覽器通常不允許從 `file://` 載入 ES module，請透過 HTTP 伺服器開啟網頁。
 
 值請一律以 `?` 綁定，不要自行拼接字串。大量新增時傳入物件陣列，會在同一個交易內完成：
 
@@ -85,6 +85,7 @@ await conn.query('INSERT INTO users SET ?', [[
 | `IDBSQL.createConnection(options)`              | 建立連線；`options` 為資料庫名稱或選項物件                 |
 | `IDBSQL.escape(value)`、`IDBSQL.escapeId(name)` | 跳脫值、跳脫資料表或欄位名稱                               |
 | `IDBSQL.parse(sql, params?)`                    | 只解析不執行，可用來檢查語法                               |
+| `IDBSQL.setLanguage(lang)`                      | 錯誤訊息的語言：`'zh'`（預設）或 `'en'`                    |
 | `IDBSQL.SQLError`                               | SQL 錯誤的類別，以 `code` 區分種類                         |
 | `conn.query(sql, params?)`                      | 執行一個敘述，回傳 `[rows, fields]`；`conn.execute()` 相同 |
 | `conn.run(sql, params?)`                        | 依序執行以分號隔開的多個敘述                               |
@@ -98,7 +99,7 @@ await conn.query('INSERT INTO users SET ?', [[
 - **結構**：`CREATE`／`ALTER`／`DROP TABLE`、`CREATE`／`DROP INDEX`、`CREATE`／`DROP DATABASE`、`USE`、`SHOW`、`DESCRIBE`
 - **條件約束**：`PRIMARY KEY`、`UNIQUE`、`NOT NULL`、`CHECK`、`FOREIGN KEY`（含 `CASCADE`、`SET NULL`）
 
-型別、函式與錯誤代碼的完整清單見 [help.html](help.html)。
+型別、函式與錯誤代碼的完整清單見 [help.html](help.html)（[English](help.en.html)）。
 
 ## 使用前須知
 
@@ -120,6 +121,7 @@ await conn.query('INSERT INTO users SET ?', [[
 | ----------------- | ------------------------------------------- |
 | `index.html`      | 管理介面，載入 `idb-sql.min.js`             |
 | `help.html`       | 完整手冊、API 與 SQL 參考                   |
+| `help.en.html`    | 英文版手冊，內容與 `help.html` 相同         |
 | `idb-sql.js`      | 函式庫原始碼                                |
 | `idb-sql.min.js`  | 由 `idb-sql.js` 產生的壓縮版                |
 | `idb-sql.min.mjs` | 由 `idb-sql.js` 產生的壓縮版（ES module）   |

@@ -33,7 +33,7 @@ function toModule(src) {
   s = replaceOnce(s, 'global.IDBSQL = {', 'const IDBSQL = {');
   s = replaceOnce(s, "})(typeof window !== 'undefined' ? window : globalThis);", `
 const escapeValue = IDBSQL.escape, parseSQL = IDBSQL.parse;
-export { createConnection, escapeId, escapeValue as escape, SQLError, parseSQL as parse };
+export { createConnection, setLanguage, escapeId, escapeValue as escape, SQLError, parseSQL as parse };
 export default IDBSQL;`);
   return s.replace(/\bglobal\./g, 'globalThis.');
 }

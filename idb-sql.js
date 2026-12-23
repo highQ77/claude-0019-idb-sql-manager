@@ -27,6 +27,155 @@
 (function (global) {
 'use strict';
 
+/* ───────────── 錯誤訊息的語言 ─────────────
+ * 以中文原文為鍵；EN 沒有的項目會顯示中文 */
+
+const EN = {
+  '註解沒有結尾 */': 'Comment is missing its closing */',
+  '引號 {0} 沒有結尾': 'Unterminated quote {0}',
+  '無法辨識的字元 \'{0}\'（位置 {1}）': 'Unrecognized character \'{0}\' (position {1})',
+  'SQL 語法錯誤：敘述不完整': 'SQL syntax error: the statement is incomplete',
+  'SQL 語法錯誤，靠近 \'{0}\'': 'SQL syntax error near \'{0}\'',
+  '不支援 資料庫.資料表 的寫法，請先執行 USE 資料庫': 'The database.table form is not supported; run USE database first',
+  '參數不足：第 {0} 個 ? 沒有對應的值': 'Not enough parameters: no value for ? number {0}',
+  '參數過多：給了 {0} 個，只用到 {1} 個': 'Too many parameters: {0} given, only {1} used',
+  '不支援跨敘述交易：IndexedDB 的交易閒置時會自動提交。每個 SQL 敘述本身就是不可分割的，多列寫入請合併成一個 INSERT': 'Multi-statement transactions are not supported because idle IndexedDB transactions commit automatically. Each SQL statement is already atomic; combine multi-row writes into one INSERT',
+  'LIMIT / OFFSET 必須是非負整數': 'LIMIT / OFFSET must be a non-negative integer',
+  '不支援用括號包住 JOIN': 'Parenthesized JOINs are not supported',
+  '此處不可使用子查詢': 'A subquery is not allowed here',
+  'FROM 裡的子查詢必須取別名': 'A subquery in FROM must have an alias',
+  '不支援設定 {0}，SET 只能用於 FOREIGN_KEY_CHECKS': 'Setting {0} is not supported; SET only accepts FOREIGN_KEY_CHECKS',
+  'FOREIGN_KEY_CHECKS 只能是 0 或 1': 'FOREIGN_KEY_CHECKS must be 0 or 1',
+  '不支援 FULL JOIN（MySQL 也沒有），請改用 LEFT JOIN 與 RIGHT JOIN 的 UNION': 'FULL JOIN is not supported (nor in MySQL); use a UNION of LEFT JOIN and RIGHT JOIN',
+  '不支援 GROUPS 視窗範圍': 'GROUPS window frames are not supported',
+  'RANGE 只支援 UNBOUNDED 與 CURRENT ROW，請改用 ROWS': 'RANGE only supports UNBOUNDED and CURRENT ROW; use ROWS instead',
+  '視窗範圍的起點不可晚於終點': 'The window frame cannot start after it ends',
+  'INSERT ... SET ? 的參數必須是物件': 'The parameter of INSERT ... SET ? must be an object',
+  '不支援 FULLTEXT / SPATIAL 索引': 'FULLTEXT / SPATIAL indexes are not supported',
+  'CHECK 不可使用 ? 參數': 'CHECK cannot use ? parameters',
+  '外來鍵與參照欄位的數量不同': 'The foreign key and the referenced columns differ in number',
+  '不支援 SET DEFAULT（InnoDB 也不支援）': 'SET DEFAULT is not supported (nor in InnoDB)',
+  '{0} 是保留的虛擬欄位名稱': '{0} is a reserved virtual column name',
+  '不認得的欄位型別 {0}': 'Unknown column type {0}',
+  '定義了多個主鍵': 'Multiple primary keys defined',
+  '欄位名稱重複 \'{0}\'': 'Duplicate column name \'{0}\'',
+  '建表後不能新增主鍵': 'A primary key cannot be added after the table is created',
+  'IndexedDB 建立後不能新增主鍵或 AUTO_INCREMENT 欄位': 'IndexedDB cannot add a primary key or AUTO_INCREMENT column after the table is created',
+  '建表後不能移除主鍵': 'The primary key cannot be removed after the table is created',
+  '{0}() 之後必須有 OVER (...)': '{0}() must be followed by OVER (...)',
+  '{0} 不能當作視窗函式': '{0} cannot be used as a window function',
+  '視窗函式不支援 DISTINCT 與 GROUP_CONCAT': 'Window functions do not support DISTINCT or GROUP_CONCAT',
+  '{0} 只接受一個參數': '{0} takes only one argument',
+  '函式 {0} 不存在': 'Function {0} does not exist',
+  '無效的正規表示式 \'{0}\'': 'Invalid regular expression \'{0}\'',
+  '無效的 JSON 路徑 \'{0}\'': 'Invalid JSON path \'{0}\'',
+  '不支援的 INTERVAL 單位 {0}': 'Unsupported INTERVAL unit {0}',
+  '無效的 JSON 文字': 'Invalid JSON text',
+  '欄位 \'{0}\'（{1}）的值不正確：\'{2}\'': 'Incorrect value for column \'{0}\' ({1}): \'{2}\'',
+  '欄位 \'{0}\' 是 UNSIGNED，不可為負數': 'Column \'{0}\' is UNSIGNED and cannot be negative',
+  '欄位 \'{0}\' 的資料過長（上限 {1} 字元）': 'Data too long for column \'{0}\' (limit {1} characters)',
+  '欄位 \'{0}\' 的 JSON 文字無效': 'Invalid JSON text for column \'{0}\'',
+  '未知的欄位 \'{0}\'': 'Unknown column \'{0}\'',
+  '欄位 \'{0}\' 不明確，請加上資料表名稱': 'Column \'{0}\' is ambiguous; add the table name',
+  'VALUES() 只能用在 ON DUPLICATE KEY UPDATE': 'VALUES() can only be used in ON DUPLICATE KEY UPDATE',
+  'DEFAULT 只能直接作為欄位的值': 'DEFAULT can only be used directly as a column value',
+  '此處不支援子查詢': 'A subquery is not supported here',
+  '視窗函式 {0} 只能用在 SELECT 清單與 ORDER BY': 'Window function {0} can only be used in the SELECT list and ORDER BY',
+  '函式 {0} 的參數數量不正確': 'Incorrect number of arguments for function {0}',
+  '無法處理的運算式': 'Unable to process the expression',
+  '子查詢只能回傳一個欄位': 'The subquery must return exactly one column',
+  '子查詢回傳了多於一列': 'The subquery returned more than one row',
+  '此處不可使用彙總函式 {0}': 'Aggregate function {0} cannot be used here',
+  '視窗 \'{0}\' 未定義': 'Window \'{0}\' is not defined',
+  '不可重新定義視窗 \'{0}\' 的分割或排序': 'Cannot redefine the partitioning or ordering of window \'{0}\'',
+  '{0} 的次數參數必須是不小於 {1} 的整數': 'The count argument of {0} must be an integer of at least {1}',
+  '違反唯一性限制：資料重複': 'Unique constraint violated: duplicate data',
+  '超出瀏覽器的儲存空間上限': 'The browser\'s storage limit has been exceeded',
+  '主鍵的值無效（只能是數字、字串、日期、二進位資料或其陣列）': 'Invalid primary key value (only numbers, strings, dates, binary data, or arrays of these)',
+  '值無法存入 IndexedDB（例如函式或 DOM 節點）': 'The value cannot be stored in IndexedDB (for example, a function or DOM node)',
+  '已逾時': 'Timed out',
+  '未知的資料庫 \'{0}\'': 'Unknown database \'{0}\'',
+  '資料庫 \'{0}\' 正被其他分頁或程式使用，無法變更結構。請關閉它們後重試': 'Database \'{0}\' is in use by another tab or program, so its structure cannot be changed. Close them and try again',
+  '此瀏覽器不支援 indexedDB.databases()，無法列出資料庫': 'This browser does not support indexedDB.databases(), so databases cannot be listed',
+  'query() 一次只能執行一個敘述，多個敘述請用 run()': 'query() runs one statement at a time; use run() for several',
+  '查詢是空的': 'The query is empty',
+  '尚未選擇資料庫，請先執行 USE 資料庫': 'No database selected; run USE database first',
+  '資料表 \'{0}.{1}\' 不存在': 'Table \'{0}.{1}\' does not exist',
+  '交易已中止': 'The transaction was aborted',
+  'WITH 的名稱重複 \'{0}\'': 'Duplicate WITH name \'{0}\'',
+  '遞迴 CTE 內不可再使用 WITH': 'WITH cannot be used inside a recursive CTE',
+  '遞迴 CTE 不可使用 ORDER BY，請寫在外層查詢': 'A recursive CTE cannot use ORDER BY; put it in the outer query',
+  '遞迴 CTE \'{0}\' 必須是「起始查詢 UNION [ALL] 遞迴查詢」': 'Recursive CTE \'{0}\' must have the form "initial query UNION [ALL] recursive query"',
+  '遞迴 CTE \'{0}\' 的起始查詢必須寫在遞迴查詢之前': 'In recursive CTE \'{0}\', the initial query must come before the recursive query',
+  'UNION 兩邊的欄位數不同': 'The two sides of UNION have different numbers of columns',
+  '遞迴 CTE \'{0}\' 超過 1000 層，請檢查結束條件': 'Recursive CTE \'{0}\' exceeded 1000 levels; check its stop condition',
+  '{0} 兩邊的欄位數不同（{1} 與 {2}）': 'The two sides of {0} have different numbers of columns ({1} and {2})',
+  '未知的欄位位置 \'{0}\'': 'Unknown column position \'{0}\'',
+  '資料表名稱或別名重複，請用 AS 取不同別名': 'Duplicate table name or alias; use AS to assign different aliases',
+  '使用彙總函式或 GROUP BY 時不可 SELECT *': 'SELECT * cannot be used with aggregate functions or GROUP BY',
+  '未知的資料表 \'{0}\'': 'Unknown table \'{0}\'',
+  'SELECT * 需要 FROM': 'SELECT * requires FROM',
+  '_value 不可與其他欄位同時寫入': '_value cannot be written together with other columns',
+  '欄位 \'{0}\' 沒有預設值，必須提供': 'Column \'{0}\' has no default value and must be provided',
+  '此資料表沒有欄位定義，INSERT 必須列出欄位名稱': 'This table has no column definitions, so INSERT must list the column names',
+  '第 {0} 列的值數量（{1}）與欄位數量（{2}）不符': 'Row {0} has {1} values but there are {2} columns',
+  '無法清空 \'{0}\'：被 \'{1}\' 的外來鍵 \'{2}\' 參照，請改用 DELETE': 'Cannot truncate \'{0}\': it is referenced by foreign key \'{2}\' of \'{1}\'; use DELETE instead',
+  '無法建立資料庫 \'{0}\'：已經存在': 'Cannot create database \'{0}\': it already exists',
+  '無法刪除資料庫 \'{0}\'：不存在': 'Cannot drop database \'{0}\': it does not exist',
+  '資料庫 \'{0}\' 正被其他分頁使用。刪除要求已送出，待那些分頁關閉後就會完成': 'Database \'{0}\' is in use by another tab. The delete request was sent and will finish once those tabs are closed',
+  '這是保留的資料表名稱': 'This table name is reserved',
+  '資料表 \'{0}\' 已經存在': 'Table \'{0}\' already exists',
+  '資料表至少需要一個欄位': 'A table needs at least one column',
+  '索引欄位 \'{0}\' 不存在': 'Index column \'{0}\' does not exist',
+  'AUTO_INCREMENT 只能用在單一欄位的主鍵': 'AUTO_INCREMENT can only be used on a single-column primary key',
+  'AUTO_INCREMENT 欄位必須是整數': 'An AUTO_INCREMENT column must be an integer',
+  '索引名稱重複': 'Duplicate index name',
+  'CHECK 條件 \'{0}\'：{1}': 'CHECK constraint \'{0}\': {1}',
+  '外來鍵欄位 \'{0}\' 不存在': 'Foreign key column \'{0}\' does not exist',
+  '欄位 \'{0}\' 是外來鍵 \'{1}\' 的一部分，請先移除外來鍵': 'Column \'{0}\' is part of foreign key \'{1}\'; drop the foreign key first',
+  '外來鍵 \'{0}\' 的欄位重複': 'Foreign key \'{0}\' has duplicate columns',
+  '欄位 \'{0}\' 是 NOT NULL，外來鍵 \'{1}\' 不能使用 SET NULL': 'Column \'{0}\' is NOT NULL, so foreign key \'{1}\' cannot use SET NULL',
+  '外來鍵 \'{0}\' 參照的資料表 \'{1}\' 不存在': 'Foreign key \'{0}\' references table \'{1}\', which does not exist',
+  '外來鍵 \'{0}\' 需要這個索引，不能移除': 'Foreign key \'{0}\' needs this index, so it cannot be dropped',
+  '無法刪除 \'{0}\'：被 \'{1}\' 的外來鍵 \'{2}\' 參照': 'Cannot drop \'{0}\': it is referenced by foreign key \'{2}\' of \'{1}\'',
+  '此資料表沒有欄位定義，直接 INSERT 或 UPDATE 新欄位即可': 'This table has no column definitions; just INSERT or UPDATE the new column directly',
+  'NOT NULL 欄位 \'{0}\' 需要 DEFAULT': 'NOT NULL column \'{0}\' needs a DEFAULT',
+  '此資料表沒有欄位定義，無法修改欄位': 'This table has no column definitions, so columns cannot be modified',
+  '欄位 \'{0}\' 含有 NULL，不能改為 NOT NULL': 'Column \'{0}\' contains NULL and cannot be changed to NOT NULL',
+  '此資料表沒有欄位定義，無法 DROP COLUMN': 'This table has no column definitions, so DROP COLUMN is not possible',
+  '欄位 \'{0}\' 不存在': 'Column \'{0}\' does not exist',
+  '不能移除主鍵欄位': 'A primary key column cannot be dropped',
+  '不能移除最後一個欄位，請改用 DROP TABLE': 'The last column cannot be dropped; use DROP TABLE instead',
+  '索引名稱重複 \'{0}\'': 'Duplicate index name \'{0}\'',
+  '索引 \'{0}\' 不存在': 'Index \'{0}\' does not exist',
+  '此資料表沒有欄位定義，不能新增外來鍵或 CHECK': 'This table has no column definitions, so foreign keys and CHECK cannot be added',
+  '條件約束 \'{0}\' 不存在': 'Constraint \'{0}\' does not exist',
+  '條件約束名稱重複 \'{0}\'': 'Duplicate constraint name \'{0}\'',
+  'CHECK 不可使用子查詢、彙總函式或視窗函式': 'CHECK cannot use subqueries, aggregate functions, or window functions',
+  '不可參照 AUTO_INCREMENT 欄位': 'An AUTO_INCREMENT column cannot be referenced',
+  '違反 CHECK 條件 \'{0}\'': 'CHECK constraint \'{0}\' is violated',
+  '資料表 \'{0}\' 沒有欄位定義，不能被外來鍵參照': 'Table \'{0}\' has no column definitions and cannot be referenced by a foreign key',
+  '資料表 \'{0}\' 沒有欄位 \'{1}\'': 'Table \'{0}\' has no column \'{1}\'',
+  '欄位 \'{0}\' 被 \'{1}\' 的外來鍵 \'{2}\' 參照': 'Column \'{0}\' is referenced by foreign key \'{2}\' of \'{1}\'',
+  '外來鍵 \'{0}\' 參照的 \'{1}\' ({2}) 必須是主鍵或 UNIQUE 索引': 'Foreign key \'{0}\' references \'{1}\' ({2}), which must be a primary key or UNIQUE index',
+  '外來鍵 \'{0}\' 的欄位 \'{1}\'（{2}）與 \'{3}\'（{4}）型別不相容': 'Foreign key \'{0}\': column \'{1}\' ({2}) is incompatible with \'{3}\' ({4})',
+  '\'{0}\' 的外來鍵 \'{1}\' 在 \'{2}\' ({3}) 找不到對應的資料': 'Foreign key \'{1}\' of \'{0}\' found no matching row in \'{2}\' ({3})',
+  '無法刪除或更新 \'{0}\'：仍被 \'{1}\' 的外來鍵 \'{2}\' 參照': 'Cannot delete or update \'{0}\': it is still referenced by foreign key \'{2}\' of \'{1}\'',
+  '主鍵不可為 NULL 或無效的值': 'The primary key cannot be NULL or an invalid value',
+  '欄位 \'{0}\' 不可為 NULL': 'Column \'{0}\' cannot be NULL',
+  '{0} 欄位 \'{1}\' 不能當作索引或主鍵': '{0} column \'{1}\' cannot be used as an index or primary key',
+  '沒有欄位定義的資料表不能使用 NATURAL JOIN，請改用 USING 或 ON': 'NATURAL JOIN needs tables with column definitions; use USING or ON instead',
+  '未知的欄位 \'{0}.{1}\'': 'Unknown column \'{0}.{1}\'',
+  '\'{0}\' 的欄位清單有 {1} 個，查詢結果有 {2} 個': '\'{0}\' lists {1} columns, but the query returns {2}',
+  '\'{0}\' 的欄位名稱重複 \'{1}\'，請取別名': 'Duplicate column name \'{1}\' in \'{0}\'; assign an alias',
+  '_key 不能直接修改': '_key cannot be modified directly',
+  '這筆紀錄不是物件，只能修改 _value': 'This record is not an object; only _value can be modified',
+  '索引 \'{0}\' 的值 \'{1}\' 重複': 'Duplicate value \'{1}\' for index \'{0}\'',
+};
+let lang = 'zh';
+function setLanguage(l) { lang = l === 'en' ? 'en' : 'zh'; }
+const $t = (s, ...a) => { const k = s.reduce((x, y, i) => `${x}{${i - 1}}${y}`); return (lang === 'en' && EN[k] || k).replace(/\{(\d+)\}/g, (_, i) => a[i]); };
+
 const SCHEMA = '__idbsql_schema__';
 const BLOCK_MS = 3000;
 
@@ -55,13 +204,13 @@ function tokenize(src) {
     }
     if (c === '/' && src[i + 1] === '*') {
       const e = src.indexOf('*/', i + 2);
-      if (e < 0) fail('ER_PARSE_ERROR', '註解沒有結尾 */');
+      if (e < 0) fail('ER_PARSE_ERROR', $t`註解沒有結尾 */`);
       i = e + 2; continue;
     }
     if (c === "'" || c === '"' || c === '`') {
       let v = ''; i++;
       for (;;) {
-        if (i >= src.length) fail('ER_PARSE_ERROR', `引號 ${c} 沒有結尾`);
+        if (i >= src.length) fail('ER_PARSE_ERROR', $t`引號 ${c} 沒有結尾`);
         if (src[i] === c) { if (src[i + 1] === c) { v += c; i += 2; continue; } i++; break; }
         if (src[i] === '\\' && c !== '`' && i + 1 < src.length) {
           const n = src[i + 1];
@@ -84,7 +233,7 @@ function tokenize(src) {
     }
     if (c === '?') { i++; out.push({ t: 'param', v: '?', s, e: i }); continue; }
     const op = OPS.find(o => src.startsWith(o, i));
-    if (!op) fail('ER_PARSE_ERROR', `無法辨識的字元 '${c}'（位置 ${i + 1}）`);
+    if (!op) fail('ER_PARSE_ERROR', $t`無法辨識的字元 '${c}'（位置 ${i + 1}）`);
     i += op.length;
     out.push({ t: 'op', v: op, s, e: i });
   }
@@ -124,7 +273,7 @@ class Parser {
   op(v) { if (this.isOp(v)) { this.p++; return true; } return false; }
   err() {
     const t = this.tok;
-    fail('ER_PARSE_ERROR', t.t === 'eof' ? 'SQL 語法錯誤：敘述不完整' : `SQL 語法錯誤，靠近 '${this.src.slice(t.s, t.s + 40)}'`);
+    fail('ER_PARSE_ERROR', t.t === 'eof' ? $t`SQL 語法錯誤：敘述不完整` : $t`SQL 語法錯誤，靠近 '${this.src.slice(t.s, t.s + 40)}'`);
   }
   needKw(...w) { if (!this.kw(...w)) this.err(); }
   needOp(v) { if (!this.op(v)) this.err(); }
@@ -135,13 +284,13 @@ class Parser {
   }
   tableName() {
     const n = this.ident();
-    if (this.isOp('.')) unsupported('不支援 資料庫.資料表 的寫法，請先執行 USE 資料庫');
+    if (this.isOp('.')) unsupported($t`不支援 資料庫.資料表 的寫法，請先執行 USE 資料庫`);
     return n;
   }
   list(fn) { const r = [fn()]; while (this.op(',')) r.push(fn()); return r; }
   parens(fn) { this.needOp('('); const r = fn(); this.needOp(')'); return r; }
   param() {
-    if (this.pi >= this.params.length) fail('ER_WRONG_ARGUMENTS', `參數不足：第 ${this.pi + 1} 個 ? 沒有對應的值`);
+    if (this.pi >= this.params.length) fail('ER_WRONG_ARGUMENTS', $t`參數不足：第 ${this.pi + 1} 個 ? 沒有對應的值`);
     this.p++;
     const v = this.params[this.pi++];
     return v === undefined ? null : v;
@@ -157,7 +306,7 @@ class Parser {
       ast.sql = this.src.slice(s, this.toks[this.p - 1].e);
       out.push(ast);
     }
-    if (this.pi < this.params.length) fail('ER_WRONG_ARGUMENTS', `參數過多：給了 ${this.params.length} 個，只用到 ${this.pi} 個`);
+    if (this.pi < this.params.length) fail('ER_WRONG_ARGUMENTS', $t`參數過多：給了 ${this.params.length} 個，只用到 ${this.pi} 個`);
     return out;
   }
 
@@ -188,7 +337,7 @@ class Parser {
     if (this.kw('DROP')) return this.drop();
     if (this.kw('ALTER')) return this.alter();
     if (this.isKw('BEGIN', 'START', 'COMMIT', 'ROLLBACK', 'SAVEPOINT'))
-      unsupported('不支援跨敘述交易：IndexedDB 的交易閒置時會自動提交。每個 SQL 敘述本身就是不可分割的，多列寫入請合併成一個 INSERT');
+      unsupported($t`不支援跨敘述交易：IndexedDB 的交易閒置時會自動提交。每個 SQL 敘述本身就是不可分割的，多列寫入請合併成一個 INSERT`);
     this.err();
   }
 
@@ -204,13 +353,13 @@ class Parser {
   }
   limitNum() {
     const v = this.tok.t === 'param' ? Number(this.param()) : this.tok.t === 'num' ? (this.p++, this.toks[this.p - 1].v) : this.err();
-    if (!Number.isInteger(v) || v < 0) fail('ER_PARSE_ERROR', 'LIMIT / OFFSET 必須是非負整數');
+    if (!Number.isInteger(v) || v < 0) fail('ER_PARSE_ERROR', $t`LIMIT / OFFSET 必須是非負整數`);
     return v;
   }
   tableRef(from = false) {
     let sub = null, name = null;
     if (this.isOp('(')) {
-      if (!from || !this.isQuery()) unsupported(from ? '不支援用括號包住 JOIN' : '此處不可使用子查詢');
+      if (!from || !this.isQuery()) unsupported(from ? $t`不支援用括號包住 JOIN` : $t`此處不可使用子查詢`);
       sub = this.parens(() => this.query());
     } else name = this.tableName();
     let alias = name;
@@ -218,7 +367,7 @@ class Parser {
     if (this.kw('AS')) alias = this.ident();
     else if (this.tok.t === 'qid' || (this.tok.t === 'id' && !NOALIAS.has(this.tok.u) && !full)) alias = this.ident();
     if (!sub) return { ref: true, name, alias };
-    if (!alias) fail('ER_DERIVED_MUST_HAVE_ALIAS', 'FROM 裡的子查詢必須取別名');
+    if (!alias) fail('ER_DERIVED_MUST_HAVE_ALIAS', $t`FROM 裡的子查詢必須取別名`);
     return { sub, alias, cols: this.isOp('(') ? this.parens(() => this.list(() => this.ident())) : null };
   }
 
@@ -267,12 +416,12 @@ class Parser {
   setVar() {
     this.kw('SESSION');
     const name = this.ident().toUpperCase();
-    if (name !== 'FOREIGN_KEY_CHECKS') unsupported(`不支援設定 ${name}，SET 只能用於 FOREIGN_KEY_CHECKS`);
+    if (name !== 'FOREIGN_KEY_CHECKS') unsupported($t`不支援設定 ${name}，SET 只能用於 FOREIGN_KEY_CHECKS`);
     this.needOp('=');
     if (this.kw('ON') || this.kw('DEFAULT')) return { t: 'set', on: true };
     if (this.kw('OFF')) return { t: 'set', on: false };
     const v = evalConst(this.expr());
-    if (![0, 1, true, false, '0', '1'].includes(v)) fail('ER_WRONG_VALUE_FOR_VAR', 'FOREIGN_KEY_CHECKS 只能是 0 或 1');
+    if (![0, 1, true, false, '0', '1'].includes(v)) fail('ER_WRONG_VALUE_FOR_VAR', $t`FOREIGN_KEY_CHECKS 只能是 0 或 1`);
     return { t: 'set', on: truth(v) };
   }
 
@@ -294,7 +443,7 @@ class Parser {
       for (;;) {
         let type = 'inner';
         if (this.op(',')) { q.joins.push({ type, table: this.tableRef(true), on: null }); continue; }
-        if (this.isKw('FULL') && ['JOIN', 'OUTER'].includes(this.peek().u)) unsupported('不支援 FULL JOIN（MySQL 也沒有），請改用 LEFT JOIN 與 RIGHT JOIN 的 UNION');
+        if (this.isKw('FULL') && ['JOIN', 'OUTER'].includes(this.peek().u)) unsupported($t`不支援 FULL JOIN（MySQL 也沒有），請改用 LEFT JOIN 與 RIGHT JOIN 的 UNION`);
         const natural = this.kw('NATURAL');
         if (this.isKw('LEFT', 'RIGHT')) { type = this.tok.u.toLowerCase(); this.p++; this.kw('OUTER'); this.needKw('JOIN'); }
         else if (this.kw('INNER') || this.kw('CROSS')) this.needKw('JOIN');
@@ -319,12 +468,12 @@ class Parser {
       if (this.tok.t === 'qid' || (this.tok.t === 'id' && !['PARTITION', 'ORDER', 'ROWS', 'RANGE', 'GROUPS'].includes(this.tok.u))) w.base = this.ident();
       if (this.kw('PARTITION', 'BY')) w.part = this.list(() => this.expr());
       if (this.kw('ORDER', 'BY')) w.order = this.orderList();
-      if (this.isKw('GROUPS')) unsupported('不支援 GROUPS 視窗範圍');
+      if (this.isKw('GROUPS')) unsupported($t`不支援 GROUPS 視窗範圍`);
       if (this.isKw('ROWS', 'RANGE')) {
         const rows = this.tok.u === 'ROWS'; this.p++;
         const bound = () => {
           if (this.kw('CURRENT', 'ROW')) return 0;
-          if (!rows && !this.isKw('UNBOUNDED')) unsupported('RANGE 只支援 UNBOUNDED 與 CURRENT ROW，請改用 ROWS');
+          if (!rows && !this.isKw('UNBOUNDED')) unsupported($t`RANGE 只支援 UNBOUNDED 與 CURRENT ROW，請改用 ROWS`);
           const n = this.kw('UNBOUNDED') ? Infinity : this.limitNum();
           if (this.kw('PRECEDING')) return -n;
           this.needKw('FOLLOWING'); return n;
@@ -332,7 +481,7 @@ class Parser {
         const between = this.kw('BETWEEN'), lo = bound();
         let hi = 0;
         if (between) { this.needKw('AND'); hi = bound(); }
-        if (lo === Infinity || hi === -Infinity || lo > hi) fail('ER_WINDOW_FRAME_ILLEGAL', '視窗範圍的起點不可晚於終點');
+        if (lo === Infinity || hi === -Infinity || lo > hi) fail('ER_WINDOW_FRAME_ILLEGAL', $t`視窗範圍的起點不可晚於終點`);
         w.frame = { rows, lo, hi };
       }
       return w;
@@ -353,7 +502,7 @@ class Parser {
     if (this.kw('SET')) {
       if (this.tok.t === 'param') {
         q.obj = this.param();
-        if (!q.obj || typeof q.obj !== 'object') fail('ER_WRONG_ARGUMENTS', 'INSERT ... SET ? 的參數必須是物件');
+        if (!q.obj || typeof q.obj !== 'object') fail('ER_WRONG_ARGUMENTS', $t`INSERT ... SET ? 的參數必須是物件`);
       } else {
         const a = this.assignments();
         q.cols = a.map(x => x.path.join('.')); q.rows = [a.map(x => x.e)];
@@ -399,7 +548,7 @@ class Parser {
   }
   indexDef() { // INDEX / KEY / UNIQUE [KEY]，不是索引定義則回傳 null
     let unique = false;
-    if (this.isKw('FULLTEXT', 'SPATIAL')) unsupported('不支援 FULLTEXT / SPATIAL 索引');
+    if (this.isKw('FULLTEXT', 'SPATIAL')) unsupported($t`不支援 FULLTEXT / SPATIAL 索引`);
     if (this.kw('UNIQUE')) { unique = true; if (!this.kw('KEY')) this.kw('INDEX'); }
     else if (!this.kw('INDEX') && !this.kw('KEY')) return null;
     const name = this.isOp('(') ? null : this.ident(), cols = this.idxCols();
@@ -409,7 +558,7 @@ class Parser {
   checkDef(name) {
     this.needOp('(');
     const s = this.tok.s, pi = this.pi; this.expr();
-    if (this.pi !== pi) fail('ER_WRONG_ARGUMENTS', 'CHECK 不可使用 ? 參數');
+    if (this.pi !== pi) fail('ER_WRONG_ARGUMENTS', $t`CHECK 不可使用 ? 參數`);
     const expr = this.src.slice(s, this.toks[this.p - 1].e);
     this.needOp(')');
     const off = this.kw('NOT', 'ENFORCED'); if (!off) this.kw('ENFORCED');
@@ -419,11 +568,11 @@ class Parser {
   refDef(name, cols) {
     this.needKw('REFERENCES');
     const f = { name, cols, ref: this.tableName(), refCols: this.idxCols(), onDelete: 'NO ACTION', onUpdate: 'NO ACTION' };
-    if (f.refCols.length !== cols.length) fail('ER_WRONG_FK_DEF', '外來鍵與參照欄位的數量不同');
+    if (f.refCols.length !== cols.length) fail('ER_WRONG_FK_DEF', $t`外來鍵與參照欄位的數量不同`);
     if (this.kw('MATCH')) this.ident();
     while (this.kw('ON')) {
       const k = this.kw('DELETE') ? 'onDelete' : (this.needKw('UPDATE'), 'onUpdate');
-      if (this.kw('SET', 'DEFAULT')) unsupported('不支援 SET DEFAULT（InnoDB 也不支援）');
+      if (this.kw('SET', 'DEFAULT')) unsupported($t`不支援 SET DEFAULT（InnoDB 也不支援）`);
       f[k] = this.kw('CASCADE') ? 'CASCADE' : this.kw('SET', 'NULL') ? 'SET NULL' : this.kw('RESTRICT') ? 'RESTRICT' : (this.needKw('NO', 'ACTION'), 'NO ACTION');
     }
     return f;
@@ -445,10 +594,10 @@ class Parser {
   }
   columnDef() {
     const c = { name: this.ident(), type: '', args: null, nullable: true, default: null, auto: false };
-    if (c.name === '_key' || c.name === '_value') fail('ER_WRONG_COLUMN_NAME', `${c.name} 是保留的虛擬欄位名稱`);
+    if (c.name === '_key' || c.name === '_value') fail('ER_WRONG_COLUMN_NAME', $t`${c.name} 是保留的虛擬欄位名稱`);
     if (this.tok.t !== 'id') this.err();
     c.type = this.tok.u; this.p++;
-    if (!knownType(c.type)) fail('ER_PARSE_ERROR', `不認得的欄位型別 ${c.type}`);
+    if (!knownType(c.type)) fail('ER_PARSE_ERROR', $t`不認得的欄位型別 ${c.type}`);
     if (this.isOp('(')) c.args = this.parens(() => this.list(() => {
       if (this.tok.t !== 'num' && this.tok.t !== 'str') this.err();
       this.p++; return this.toks[this.p - 1].v;
@@ -498,15 +647,15 @@ class Parser {
     const q = { t: 'create', ine: this.kw('IF', 'NOT', 'EXISTS'), table: this.tableName(), cols: [], pk: null, idx: [], fks: [], checks: [] };
     this.parens(() => this.list(() => {
       const k = this.constraintDef();
-      if (k?.pk) { if (q.pk) fail('ER_MULTIPLE_PRI_KEY', '定義了多個主鍵'); q.pk = k.pk; return; }
+      if (k?.pk) { if (q.pk) fail('ER_MULTIPLE_PRI_KEY', $t`定義了多個主鍵`); q.pk = k.pk; return; }
       if (k?.fk) { q.fks.push(k.fk); return; }
       if (k?.check) { q.checks.push(k.check); return; }
       const ix = k?.idx || this.indexDef();
       if (ix) { q.idx.push(ix); return; }
       const d = this.columnDef();
-      if (q.cols.some(c => c.name.toLowerCase() === d.col.name.toLowerCase())) fail('ER_DUP_FIELDNAME', `欄位名稱重複 '${d.col.name}'`);
+      if (q.cols.some(c => c.name.toLowerCase() === d.col.name.toLowerCase())) fail('ER_DUP_FIELDNAME', $t`欄位名稱重複 '${d.col.name}'`);
       q.cols.push(d.col);
-      if (d.pk) { if (q.pk) fail('ER_MULTIPLE_PRI_KEY', '定義了多個主鍵'); q.pk = [d.col.name]; }
+      if (d.pk) { if (q.pk) fail('ER_MULTIPLE_PRI_KEY', $t`定義了多個主鍵`); q.pk = [d.col.name]; }
       if (d.unique) q.idx.push({ name: d.col.name, cols: [d.col.name], unique: true });
       if (d.fk) q.fks.push(d.fk);
       q.checks.push(...d.checks);
@@ -530,16 +679,16 @@ class Parser {
       if (this.kw('ADD')) {
         const k = this.constraintDef(), idx = k?.idx || (k ? null : this.indexDef());
         if (idx) return { a: 'addindex', idx };
-        if (k?.pk) unsupported('建表後不能新增主鍵');
+        if (k?.pk) unsupported($t`建表後不能新增主鍵`);
         if (k) return { a: 'addcons', ...k };
         this.kw('COLUMN');
         const d = this.columnDef();
-        if (d.pk || d.col.auto) unsupported('IndexedDB 建立後不能新增主鍵或 AUTO_INCREMENT 欄位');
+        if (d.pk || d.col.auto) unsupported($t`IndexedDB 建立後不能新增主鍵或 AUTO_INCREMENT 欄位`);
         return { a: 'addcol', ...d, pos: this.colPos() };
       }
       if (this.kw('DROP')) {
         if (this.kw('INDEX') || this.kw('KEY')) return { a: 'dropindex', name: this.ident() };
-        if (this.isKw('PRIMARY')) unsupported('建表後不能移除主鍵');
+        if (this.isKw('PRIMARY')) unsupported($t`建表後不能移除主鍵`);
         if (this.kw('FOREIGN', 'KEY')) return { a: 'dropcons', kind: 'fk', name: this.ident() };
         if (this.kw('CHECK')) return { a: 'dropcons', kind: 'check', name: this.ident() };
         if (this.kw('CONSTRAINT')) return { a: 'dropcons', kind: null, name: this.ident() };
@@ -552,7 +701,7 @@ class Parser {
         const change = this.kw('CHANGE'); if (!change) this.kw('MODIFY');
         this.kw('COLUMN');
         const name = change ? this.ident() : this.tok.v, d = this.columnDef();
-        if (d.pk) unsupported('建表後不能新增主鍵');
+        if (d.pk) unsupported($t`建表後不能新增主鍵`);
         return { a: 'modcol', name, to: change ? d.col.name : null, ...d, pos: this.colPos() };
       }
       this.err();
@@ -684,9 +833,9 @@ class Parser {
   }
   call() {
     const f = this.callBase(), over = this.isKw('OVER') && (this.peek().t === 'qid' || this.peek().t === 'id' || this.peek().v === '(');
-    if (!over) { if (WINFN.has(f.name)) fail('ER_PARSE_ERROR', `${f.name}() 之後必須有 OVER (...)`); return f; }
-    if (f.t !== 'agg' && !WINFN.has(f.name)) fail('ER_PARSE_ERROR', `${f.name} 不能當作視窗函式`);
-    if (f.distinct || f.name === 'GROUP_CONCAT') unsupported('視窗函式不支援 DISTINCT 與 GROUP_CONCAT');
+    if (!over) { if (WINFN.has(f.name)) fail('ER_PARSE_ERROR', $t`${f.name}() 之後必須有 OVER (...)`); return f; }
+    if (f.t !== 'agg' && !WINFN.has(f.name)) fail('ER_PARSE_ERROR', $t`${f.name} 不能當作視窗函式`);
+    if (f.distinct || f.name === 'GROUP_CONCAT') unsupported($t`視窗函式不支援 DISTINCT 與 GROUP_CONCAT`);
     this.p++;
     return { t: 'win', name: f.name, args: f.args, over: this.isOp('(') ? this.windowSpec() : { base: this.ident(), part: [], order: [], frame: null } };
   }
@@ -706,7 +855,7 @@ class Parser {
       f.t = 'agg';
       if (name === 'COUNT' && this.op('*')) { this.needOp(')'); return f; }
       f.distinct = this.kw('DISTINCT'); f.args = this.list(() => this.expr());
-      if (name !== 'GROUP_CONCAT' && f.args.length > 1) unsupported(`${name} 只接受一個參數`);
+      if (name !== 'GROUP_CONCAT' && f.args.length > 1) unsupported($t`${name} 只接受一個參數`);
       if (name === 'GROUP_CONCAT') {
         if (this.kw('ORDER', 'BY')) f.order = this.orderList();
         if (this.kw('SEPARATOR')) { if (this.tok.t !== 'str') this.err(); f.sep = this.tok.v; this.p++; }
@@ -720,7 +869,7 @@ class Parser {
       const unit = this.tok.u; this.p++; this.needOp(')');
       return { t: 'fn', name: 'DATE_ADD', args: [d, n, { t: 'lit', v: unit }] };
     }
-    if (!Object.hasOwn(FN, name) && name !== 'DATABASE' && !WINFN.has(name)) fail('ER_SP_DOES_NOT_EXIST', `函式 ${name} 不存在`);
+    if (!Object.hasOwn(FN, name) && name !== 'DATABASE' && !WINFN.has(name)) fail('ER_SP_DOES_NOT_EXIST', $t`函式 ${name} 不存在`);
     if (!this.isOp(')')) f.args = this.list(() => this.expr());
     this.needOp(')'); return f;
   }
@@ -791,7 +940,7 @@ function likeRe(p, re, cs) {
   const k = (re ? 'r' : 'l') + (cs ? 'c' : 'i') + p;
   let r = likeCache.get(k);
   if (!r) {
-    if (re) { try { r = new RegExp(p, cs ? '' : 'i'); } catch { fail('ER_REGEXP_ERROR', `無效的正規表示式 '${p}'`); } }
+    if (re) { try { r = new RegExp(p, cs ? '' : 'i'); } catch { fail('ER_REGEXP_ERROR', $t`無效的正規表示式 '${p}'`); } }
     else {
       let s = '';
       for (let i = 0; i < p.length; i++) {
@@ -809,12 +958,12 @@ function likeRe(p, re, cs) {
 
 function jsonPath(v, path) {
   if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return null; } }
-  if (path[0] !== '$') fail('ER_INVALID_JSON_PATH', `無效的 JSON 路徑 '${path}'`);
+  if (path[0] !== '$') fail('ER_INVALID_JSON_PATH', $t`無效的 JSON 路徑 '${path}'`);
   const re = /\.(?:"([^"]+)"|([^.[\]]+))|\[(\d+)\]/y;
   re.lastIndex = 1;
   while (re.lastIndex < path.length) {
     const m = re.exec(path);
-    if (!m) fail('ER_INVALID_JSON_PATH', `無效的 JSON 路徑 '${path}'`);
+    if (!m) fail('ER_INVALID_JSON_PATH', $t`無效的 JSON 路徑 '${path}'`);
     v = v?.[m[1] ?? m[2] ?? +m[3]];
     if (isNil(v)) return null;
   }
@@ -869,7 +1018,7 @@ const FN = {
       const day = d.getDate();
       d.setDate(1); d.setMonth(d.getMonth() + n * (unit === 'YEAR' ? 12 : 1));
       d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); // 1/31 + 1 個月 = 2 月底
-    } else unsupported(`不支援的 INTERVAL 單位 ${unit}`);
+    } else unsupported($t`不支援的 INTERVAL 單位 ${unit}`);
     return typeof v === 'string' && D10.test(v) && !UNITS[unit] ? fmtDate(d) : fmtDT(d);
   },
   DATE_FORMAT: (v, f) => {
@@ -887,7 +1036,7 @@ const FN = {
     if (REAL.has(t)) return toNum(v);
     if (t === 'DATE') return FN.DATE(v);
     if (t === 'DATETIME') { const d = toDate(v); return d ? fmtDT(d) : null; }
-    if (t === 'JSON') { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { fail('ER_INVALID_JSON_TEXT', '無效的 JSON 文字'); } }
+    if (t === 'JSON') { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch { fail('ER_INVALID_JSON_TEXT', $t`無效的 JSON 文字`); } }
     return toStr(v);
   },
   UUID: () => global.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)),
@@ -898,18 +1047,18 @@ const FN = {
 /** 依欄位型別轉換寫入值；不合法就拋錯（等同 MySQL strict mode） */
 function coerce(c, v) {
   if (isNil(v)) return null;
-  const bad = () => fail('ER_TRUNCATED_WRONG_VALUE_FOR_FIELD', `欄位 '${c.name}'（${c.type}）的值不正確：'${toStr(v).slice(0, 60)}'`);
+  const bad = () => fail('ER_TRUNCATED_WRONG_VALUE_FOR_FIELD', $t`欄位 '${c.name}'（${c.type}）的值不正確：'${toStr(v).slice(0, 60)}'`);
   if (INT.has(c.type) || REAL.has(c.type)) {
     let n = typeof v === 'boolean' ? +v : typeof v === 'string' ? strictNum(v) : typeof v === 'number' || typeof v === 'bigint' ? Number(v) : NaN;
     if (!Number.isFinite(n)) bad();
-    if (c.unsigned && n < 0) fail('ER_WARN_DATA_OUT_OF_RANGE', `欄位 '${c.name}' 是 UNSIGNED，不可為負數`);
+    if (c.unsigned && n < 0) fail('ER_WARN_DATA_OUT_OF_RANGE', $t`欄位 '${c.name}' 是 UNSIGNED，不可為負數`);
     if (INT.has(c.type)) return roundTo(n);
     return c.args && /^(DEC|NUM)/.test(c.type) ? roundTo(n, c.args[1] || 0) : n;
   }
   if (TEXT.has(c.type)) {
     const s = toStr(v);
     if (c.type === 'ENUM') { if (c.args && !c.args.includes(s)) bad(); }
-    else if (c.args && /CHAR$/.test(c.type) && [...s].length > c.args[0]) fail('ER_DATA_TOO_LONG', `欄位 '${c.name}' 的資料過長（上限 ${c.args[0]} 字元）`);
+    else if (c.args && /CHAR$/.test(c.type) && [...s].length > c.args[0]) fail('ER_DATA_TOO_LONG', $t`欄位 '${c.name}' 的資料過長（上限 ${c.args[0]} 字元）`);
     return s;
   }
   if (c.type === 'TIME') {
@@ -920,7 +1069,7 @@ function coerce(c, v) {
   if (TIME.has(c.type)) { const d = toDate(v); return d ? (c.type === 'DATE' ? fmtDate(d) : fmtDT(d)) : bad(); }
   if (c.type === 'JSON') {
     if (typeof v !== 'string') return v;
-    try { return JSON.parse(v); } catch { fail('ER_INVALID_JSON_TEXT', `欄位 '${c.name}' 的 JSON 文字無效`); }
+    try { return JSON.parse(v); } catch { fail('ER_INVALID_JSON_TEXT', $t`欄位 '${c.name}' 的 JSON 文字無效`); }
   }
   return v;
 }
@@ -944,7 +1093,7 @@ function resolve(node, scope) {
     for (let x = scope; x !== s; x = x.parent) x.q.corr = true;
     return depth ? { ...r, depth } : r;
   }
-  fail('ER_BAD_FIELD_ERROR', `未知的欄位 '${path.join('.')}'`);
+  fail('ER_BAD_FIELD_ERROR', $t`未知的欄位 '${path.join('.')}'`);
 }
 function colIn(t, i, path) {
   if (path.length === 1 && path[0] === '_key' && !t.rows) return { i, path: null };
@@ -955,10 +1104,10 @@ function colIn(t, i, path) {
 /** 在單一層查詢裡找欄位，找不到回傳 null */
 function lookup(scope, q, path) {
   const ts = scope.tables, full = path.join('.');
-  const ambiguous = () => fail('ER_NON_UNIQ_ERROR', `欄位 '${full}' 不明確，請加上資料表名稱`);
+  const ambiguous = () => fail('ER_NON_UNIQ_ERROR', $t`欄位 '${full}' 不明確，請加上資料表名稱`);
   if (q.length) {
     const i = ts.findIndex(t => t.alias === q[0]);
-    if (i >= 0) return colIn(ts[i], i, path.slice(1)) || fail('ER_BAD_FIELD_ERROR', `未知的欄位 '${full}'`);
+    if (i >= 0) return colIn(ts[i], i, path.slice(1)) || fail('ER_BAD_FIELD_ERROR', $t`未知的欄位 '${full}'`);
     for (let p = scope.parent; p; p = p.parent) if (p.tables.some(t => t.alias === q[0])) return null;
   }
   if (path[0] === '_key') {
@@ -990,11 +1139,11 @@ function compile(node, scope) {
     case 'lit': { const v = node.v; return () => v; }
     case 'col': return getter(resolve(node, scope));
     case 'newval': {
-      if (!scope.newval) fail('ER_PARSE_ERROR', 'VALUES() 只能用在 ON DUPLICATE KEY UPDATE');
+      if (!scope.newval) fail('ER_PARSE_ERROR', $t`VALUES() 只能用在 ON DUPLICATE KEY UPDATE`);
       resolve({ q: [], n: node.n }, scope);
       return c => c.nv[node.n] ?? null;
     }
-    case 'default': fail('ER_NOT_SUPPORTED_YET', 'DEFAULT 只能直接作為欄位的值');
+    case 'default': fail('ER_NOT_SUPPORTED_YET', $t`DEFAULT 只能直接作為欄位的值`);
     case 'un': {
       const a = C(node.a);
       if (node.op === '-') return c => { const v = a(c); return isNil(v) ? null : -toNum(v); };
@@ -1006,7 +1155,7 @@ function compile(node, scope) {
     }
     case 'bin': return compileBin(node, scope);
     case 'in': {
-      if (!node.list) unsupported('此處不支援子查詢');
+      if (!node.list) unsupported($t`此處不支援子查詢`);
       const a = C(node.a), test = inTest(isKeyCol(node.a, scope), node.not), list = node.list.map(C);
       return c => { const v = a(c); return isNil(v) ? null : test(v, list, c); };
     }
@@ -1018,7 +1167,7 @@ function compile(node, scope) {
       return c => { const x = vals(c), v = a(c); return !x.length ? +node.not : isNil(v) ? null : test(v, x.map(y => () => y), c); };
     }
     case 'win': {
-      if (!scope.wins) fail('ER_WINDOW_INVALID_WINDOW_FUNC_USE', `視窗函式 ${node.name} 只能用在 SELECT 清單與 ORDER BY`);
+      if (!scope.wins) fail('ER_WINDOW_INVALID_WINDOW_FUNC_USE', $t`視窗函式 ${node.name} 只能用在 SELECT 清單與 ORDER BY`);
       let i = scope.wins.findIndex(w => w.node === node);
       if (i < 0) { i = scope.wins.push({ node }) - 1; scope.wins[i].f = compileWin(node, scope); }
       return c => c.w[i];
@@ -1034,13 +1183,13 @@ function compile(node, scope) {
     case 'fn': {
       if (node.name === 'DATABASE') return () => scope.db ?? null;
       const f = FN[node.name], args = node.args.map(C), nullOk = NULL_OK.has(node.name);
-      if (f.length > args.length && !['SUBSTRING', 'SUBSTR', 'MID', 'ROUND', 'UNIX_TIMESTAMP'].includes(node.name)) fail('ER_WRONG_PARAMCOUNT_TO_NATIVE_FCT', `函式 ${node.name} 的參數數量不正確`);
+      if (f.length > args.length && !['SUBSTRING', 'SUBSTR', 'MID', 'ROUND', 'UNIX_TIMESTAMP'].includes(node.name)) fail('ER_WRONG_PARAMCOUNT_TO_NATIVE_FCT', $t`函式 ${node.name} 的參數數量不正確`);
       return c => { const v = args.map(g => g(c)); return !nullOk && v.some(isNil) ? null : f(...v) ?? null; };
     }
     case 'agg': return compileAgg(node, scope);
-    case 'sub': fail('ER_NOT_SUPPORTED_YET', '此處不支援子查詢');
+    case 'sub': fail('ER_NOT_SUPPORTED_YET', $t`此處不支援子查詢`);
   }
-  fail('ER_PARSE_ERROR', '無法處理的運算式');
+  fail('ER_PARSE_ERROR', $t`無法處理的運算式`);
 }
 const inTest = (strict, not) => (v, list, c) => {
   let sawNull = false;
@@ -1051,8 +1200,8 @@ const inTest = (strict, not) => (v, list, c) => {
   }
   return sawNull ? null : +not;
 };
-const oneCol = r => r.names.length === 1 ? r.matrix.map(m => m[0]) : fail('ER_OPERAND_COLUMNS', '子查詢只能回傳一個欄位');
-const oneRow = v => v.length > 1 ? fail('ER_SUBQUERY_NO_1_ROW', '子查詢回傳了多於一列') : v[0] ?? null;
+const oneCol = r => r.names.length === 1 ? r.matrix.map(m => m[0]) : fail('ER_OPERAND_COLUMNS', $t`子查詢只能回傳一個欄位`);
+const oneRow = v => v.length > 1 ? fail('ER_SUBQUERY_NO_1_ROW', $t`子查詢回傳了多於一列`) : v[0] ?? null;
 const isKeyCol = (n, scope) => n.t === 'col' && n.n === '_key' && resolve(n, scope).path === null;
 
 function compileBin(node, scope) {
@@ -1070,7 +1219,7 @@ function compileBin(node, scope) {
 }
 
 function compileAgg(node, scope) {
-  if (!scope.agg) fail('ER_INVALID_GROUP_FUNC_USE', `此處不可使用彙總函式 ${node.name}`);
+  if (!scope.agg) fail('ER_INVALID_GROUP_FUNC_USE', $t`此處不可使用彙總函式 ${node.name}`);
   const inner = { ...scope, agg: false, wins: null }, args = node.args.map(n => compile(n, inner));
   const ord = (node.order || []).map(o => ({ f: compile(o.e, inner), desc: o.desc }));
   const vals = c => {
@@ -1098,9 +1247,9 @@ const sortBy = (arr, ord) => arr.sort((p, q) => { for (let i = 0; i < ord.length
 function windowOf(o, windows, depth = 0) {
   if (!o.base) return o;
   const b = windows?.get(o.base);
-  if (!b || depth > 20) fail('ER_WINDOW_NO_SUCH_WINDOW', `視窗 '${o.base}' 未定義`);
+  if (!b || depth > 20) fail('ER_WINDOW_NO_SUCH_WINDOW', $t`視窗 '${o.base}' 未定義`);
   const p = windowOf(b, windows, depth + 1);
-  if (o.part.length || (o.order.length && p.order.length)) fail('ER_WINDOW_NO_REDEFINE_ORDER_BY', `不可重新定義視窗 '${o.base}' 的分割或排序`);
+  if (o.part.length || (o.order.length && p.order.length)) fail('ER_WINDOW_NO_REDEFINE_ORDER_BY', $t`不可重新定義視窗 '${o.base}' 的分割或排序`);
   return { base: null, part: p.part, order: o.order.length ? o.order : p.order, frame: o.frame || p.frame };
 }
 /** 回傳 f(ctxs, i)：對每個 ctx 計算結果並存入 c.w[i] */
@@ -1109,8 +1258,8 @@ function compileWin(node, scope) {
   const w = windowOf(node.over, scope.windows), args = node.args.map(C), [arg] = args;
   const part = w.part.map(C), ord = w.order.map(o => ({ f: C(o.e), desc: o.desc }));
   const [min, max] = { NTILE: [1, 1], LAG: [1, 3], LEAD: [1, 3], FIRST_VALUE: [1, 1], LAST_VALUE: [1, 1], NTH_VALUE: [2, 2] }[name] || (AGGS.has(name) ? [name === 'COUNT' ? 0 : 1, 1] : [0, 0]);
-  if (args.length < min || args.length > max) fail('ER_WRONG_PARAMCOUNT_TO_NATIVE_FCT', `函式 ${name} 的參數數量不正確`);
-  const count = (n, least) => { const v = evalConst(n); return Number.isInteger(v) && v >= least ? v : fail('ER_WRONG_ARGUMENTS', `${name} 的次數參數必須是不小於 ${least} 的整數`); };
+  if (args.length < min || args.length > max) fail('ER_WRONG_PARAMCOUNT_TO_NATIVE_FCT', $t`函式 ${name} 的參數數量不正確`);
+  const count = (n, least) => { const v = evalConst(n); return Number.isInteger(v) && v >= least ? v : fail('ER_WRONG_ARGUMENTS', $t`${name} 的次數參數必須是不小於 ${least} 的整數`); };
   const num = name === 'NTILE' ? count(node.args[0], 1) : name === 'NTH_VALUE' ? count(node.args[1], 1) : /^(LAG|LEAD)$/.test(name) && node.args[1] ? count(node.args[1], 0) : 1;
   const fr = w.frame || { rows: false, lo: -Infinity, hi: 0 };
 
@@ -1265,10 +1414,10 @@ const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.o
 
 function translate(e) {
   if (e instanceof SQLError || !(e instanceof DOMException)) return e;
-  if (e.name === 'ConstraintError') return new SQLError('ER_DUP_ENTRY', '違反唯一性限制：資料重複');
-  if (e.name === 'QuotaExceededError') return new SQLError('ER_DISK_FULL', '超出瀏覽器的儲存空間上限');
-  if (e.name === 'DataError') return new SQLError('ER_WRONG_VALUE', '主鍵的值無效（只能是數字、字串、日期、二進位資料或其陣列）');
-  if (e.name === 'DataCloneError') return new SQLError('ER_WRONG_VALUE', '值無法存入 IndexedDB（例如函式或 DOM 節點）');
+  if (e.name === 'ConstraintError') return new SQLError('ER_DUP_ENTRY', $t`違反唯一性限制：資料重複`);
+  if (e.name === 'QuotaExceededError') return new SQLError('ER_DISK_FULL', $t`超出瀏覽器的儲存空間上限`);
+  if (e.name === 'DataError') return new SQLError('ER_WRONG_VALUE', $t`主鍵的值無效（只能是數字、字串、日期、二進位資料或其陣列）`);
+  if (e.name === 'DataCloneError') return new SQLError('ER_WRONG_VALUE', $t`值無法存入 IndexedDB（例如函式或 DOM 節點）`);
   return new SQLError('ER_INDEXEDDB_' + e.name, e.message);
 }
 
@@ -1281,12 +1430,12 @@ function openDB(name, version, upgrade) {
       const tx = r.transaction;
       tx.addEventListener('abort', () => { saved = saved || tx.error; });
       const abort = e => { saved = saved || e; try { tx.abort(); } catch { /* 已中止 */ } };
-      if (dead) return abort(new SQLError('ER_LOCK_WAIT_TIMEOUT', '已逾時'));
-      if (!upgrade) return ev.oldVersion === 0 ? abort(new SQLError('ER_BAD_DB_ERROR', `未知的資料庫 '${name}'`)) : undefined;
+      if (dead) return abort(new SQLError('ER_LOCK_WAIT_TIMEOUT', $t`已逾時`));
+      if (!upgrade) return ev.oldVersion === 0 ? abort(new SQLError('ER_BAD_DB_ERROR', $t`未知的資料庫 '${name}'`)) : undefined;
       try { Promise.resolve(upgrade(r.result, tx)).catch(abort); } catch (e) { abort(e); }
     };
     r.onblocked = () => {
-      timer = setTimeout(() => { dead = true; no(new SQLError('ER_LOCK_WAIT_TIMEOUT', `資料庫 '${name}' 正被其他分頁或程式使用，無法變更結構。請關閉它們後重試`)); }, BLOCK_MS);
+      timer = setTimeout(() => { dead = true; no(new SQLError('ER_LOCK_WAIT_TIMEOUT', $t`資料庫 '${name}' 正被其他分頁或程式使用，無法變更結構。請關閉它們後重試`)); }, BLOCK_MS);
     };
     r.onsuccess = () => { clearTimeout(timer); if (dead) r.result.close(); else ok(r.result); };
     r.onerror = () => { clearTimeout(timer); no(translate(saved || r.error)); };
@@ -1294,7 +1443,7 @@ function openDB(name, version, upgrade) {
 }
 
 async function listDatabases() {
-  if (!indexedDB.databases) unsupported('此瀏覽器不支援 indexedDB.databases()，無法列出資料庫');
+  if (!indexedDB.databases) unsupported($t`此瀏覽器不支援 indexedDB.databases()，無法列出資料庫`);
   return (await indexedDB.databases()).map(d => d.name).sort();
 }
 
@@ -1309,7 +1458,7 @@ class Connection {
   /** 仿 mysql2/promise：SELECT 類回傳 [rows, fields]，寫入類回傳 [ResultSetHeader, undefined] */
   async query(sql, params) {
     const out = await this.run(sql, params);
-    if (out.length !== 1) fail(out.length ? 'ER_PARSE_ERROR' : 'ER_EMPTY_QUERY', out.length ? 'query() 一次只能執行一個敘述，多個敘述請用 run()' : '查詢是空的');
+    if (out.length !== 1) fail(out.length ? 'ER_PARSE_ERROR' : 'ER_EMPTY_QUERY', out.length ? $t`query() 一次只能執行一個敘述，多個敘述請用 run()` : $t`查詢是空的`);
     return out[0].fields ? [out[0].rows, out[0].fields] : [out[0].result, undefined];
   }
   execute(sql, params) { return this.query(sql, params); }
@@ -1332,7 +1481,7 @@ class Connection {
   _close() { if (this._h) { this._h.db.close(); this._h = null; } }
 
   async _open() {
-    if (!this.database) fail('ER_NO_DB_ERROR', '尚未選擇資料庫，請先執行 USE 資料庫');
+    if (!this.database) fail('ER_NO_DB_ERROR', $t`尚未選擇資料庫，請先執行 USE 資料庫`);
     if (this._h) return this._h;
     const db = await openDB(this.database), h = { db, schema: new Map(), version: db.version };
     const drop = () => { db.close(); if (this._h === h) this._h = null; };
@@ -1344,7 +1493,7 @@ class Connection {
   _tables(h) { return [...h.db.objectStoreNames].filter(n => n !== SCHEMA); }
   _meta(h, names) {
     const all = this._tables(h);
-    for (const n of names) if (!all.includes(n)) fail('ER_NO_SUCH_TABLE', `資料表 '${this.database}.${n}' 不存在`);
+    for (const n of names) if (!all.includes(n)) fail('ER_NO_SUCH_TABLE', $t`資料表 '${this.database}.${n}' 不存在`);
     if (!names.length) return [];
     const tx = h.db.transaction([...new Set(names)]);
     return names.map(n => describeStore(tx.objectStore(n), h.schema.get(n)));
@@ -1363,7 +1512,7 @@ class Connection {
   _refsTo(h, name) { return [...h.schema.values()].filter(r => r.table !== name).flatMap(r => (r.fks || []).filter(f => f.ref === name).map(fk => ({ table: r.table, fk }))); }
   async _tx(h, names, mode, fn) {
     const tx = h.db.transaction([...new Set(names)], mode);
-    const done = new Promise((ok, no) => { tx.oncomplete = ok; tx.onabort = () => no(tx.error || new SQLError('ER_ABORTED', '交易已中止')); });
+    const done = new Promise((ok, no) => { tx.oncomplete = ok; tx.onabort = () => no(tx.error || new SQLError('ER_ABORTED', $t`交易已中止`)); });
     done.catch(() => {});
     let r;
     try { r = await fn(tx); } catch (e) { try { tx.abort(); } catch { /* 已結束 */ } throw e; }
@@ -1411,15 +1560,15 @@ class Connection {
   async _with(list, outer) {
     const m = new Map(outer), seen = new Set();
     for (const { name, cols, recursive, q } of list) {
-      if (seen.has(name)) fail('ER_NONUNIQ_TABLE', `WITH 的名稱重複 '${name}'`);
+      if (seen.has(name)) fail('ER_NONUNIQ_TABLE', $t`WITH 的名稱重複 '${name}'`);
       seen.add(name);
       m.set(name, derived(recursive && usesTable(q, name) ? await this._recursive(name, cols, q, m) : await this._run(q, m), name, cols));
     }
     return m;
   }
   async _recursive(name, cols, q, ctes) {
-    if (q.with) unsupported('遞迴 CTE 內不可再使用 WITH');
-    if (q.order.length) unsupported('遞迴 CTE 不可使用 ORDER BY，請寫在外層查詢');
+    if (q.with) unsupported($t`遞迴 CTE 內不可再使用 WITH`);
+    if (q.order.length) unsupported($t`遞迴 CTE 不可使用 ORDER BY，請寫在外層查詢`);
     const parts = []; let distinct = false;
     const flat = n => {
       if (n.setop?.op !== 'UNION' || !n.setop.b || n.paren) return parts.push(n);
@@ -1427,13 +1576,13 @@ class Connection {
     };
     flat(q);
     const at = parts.findIndex(p => usesTable(p, name)), seeds = parts.slice(0, at), steps = parts.slice(at);
-    if (!at || parts.length < 2) fail('ER_CTE_RECURSIVE_REQUIRES_UNION', `遞迴 CTE '${name}' 必須是「起始查詢 UNION [ALL] 遞迴查詢」`);
-    if (steps.some(p => !usesTable(p, name))) fail('ER_CTE_RECURSIVE_REQUIRES_NONRECURSIVE_FIRST', `遞迴 CTE '${name}' 的起始查詢必須寫在遞迴查詢之前`);
+    if (!at || parts.length < 2) fail('ER_CTE_RECURSIVE_REQUIRES_UNION', $t`遞迴 CTE '${name}' 必須是「起始查詢 UNION [ALL] 遞迴查詢」`);
+    if (steps.some(p => !usesTable(p, name))) fail('ER_CTE_RECURSIVE_REQUIRES_NONRECURSIVE_FIRST', $t`遞迴 CTE '${name}' 的起始查詢必須寫在遞迴查詢之前`);
     const seen = new Set(), all = [], want = q.limit === null ? Infinity : q.offset + q.limit;
     let names = null;
     const take = r => {
       names ??= r.names;
-      if (r.names.length !== names.length) fail('ER_WRONG_NUMBER_OF_COLUMNS_IN_SELECT', 'UNION 兩邊的欄位數不同');
+      if (r.names.length !== names.length) fail('ER_WRONG_NUMBER_OF_COLUMNS_IN_SELECT', $t`UNION 兩邊的欄位數不同`);
       const rows = distinct ? r.matrix.filter(x => { const k = groupKey(x); return !seen.has(k) && seen.add(k); }) : r.matrix;
       for (const x of rows) all.push(x);
       return rows;
@@ -1441,7 +1590,7 @@ class Connection {
     let delta = [];
     for (const p of seeds) delta.push(...take(await this._run(p, ctes)));
     for (let n = 0; delta.length && all.length < want; n++) {
-      if (n >= 1000) fail('ER_CTE_MAX_RECURSION_DEPTH', `遞迴 CTE '${name}' 超過 1000 層，請檢查結束條件`);
+      if (n >= 1000) fail('ER_CTE_MAX_RECURSION_DEPTH', $t`遞迴 CTE '${name}' 超過 1000 層，請檢查結束條件`);
       const cur = new Map(ctes).set(name, derived({ names, matrix: delta }, name, cols)), next = [];
       for (const p of steps) for (const x of take(await this._run(p, cur))) next.push(x);
       delta = next;
@@ -1460,7 +1609,7 @@ class Connection {
       const x = A.run(up); let m = x.matrix;
       if (B) {
         const y = B.run(up);
-        if (x.names.length !== y.names.length) fail('ER_WRONG_NUMBER_OF_COLUMNS_IN_SELECT', `${op} 兩邊的欄位數不同（${x.names.length} 與 ${y.names.length}）`);
+        if (x.names.length !== y.names.length) fail('ER_WRONG_NUMBER_OF_COLUMNS_IN_SELECT', $t`${op} 兩邊的欄位數不同（${x.names.length} 與 ${y.names.length}）`);
         if (op === 'UNION') m = m.concat(y.matrix);
         else {
           const left = new Map(), inter = op === 'INTERSECT';
@@ -1473,7 +1622,7 @@ class Connection {
         const scope = { ...EMPTY_SCOPE, tables: [{ alias: null, rows: [], cols: x.names.map(name => ({ name })) }], db: this.database };
         const ord = q.order.map(({ e, desc }) => {
           if (e.t !== 'lit' || typeof e.v !== 'number') return { f: compile(e, scope), desc };
-          if (!(e.v >= 1 && e.v <= x.names.length)) fail('ER_BAD_FIELD_ERROR', `未知的欄位位置 '${e.v}'`);
+          if (!(e.v >= 1 && e.v <= x.names.length)) fail('ER_BAD_FIELD_ERROR', $t`未知的欄位位置 '${e.v}'`);
           return { f: c => c.m[e.v - 1], desc };
         });
         m = sortBy(m.map(r => { const c = { r: [Object.fromEntries(x.names.map((n, i) => [n, r[i]]))], k: [null], m: r }; return { m: r, s: ord.map(o => o.f(c)) }; }), ord).map(o => o.m);
@@ -1492,7 +1641,7 @@ class Connection {
     if (q0.with) ctes = await this._with(q0.with, ctes);
     if (q0.setop) return this._prepSet(q0, parent, ctes, explain);
     const q = { ...q0 }, refs = q.from ? [q.from, ...q.joins.map(j => j.table)] : [];
-    if (new Set(refs.map(r => r.alias)).size < refs.length) fail('ER_NONUNIQ_TABLE', '資料表名稱或別名重複，請用 AS 取不同別名');
+    if (new Set(refs.map(r => r.alias)).size < refs.length) fail('ER_NONUNIQ_TABLE', $t`資料表名稱或別名重複，請用 AS 取不同別名`);
     const tables = [];
     for (const r of refs) tables.push(r.sub ? derived(await this._run(r.sub, ctes), r.alias, r.cols) : ctes?.has(r.name) ? { ...ctes.get(r.name) } : null);
     const names = refs.filter((r, i) => !tables[i]).map(r => r.name), h = names.length ? await this._open() : null, metas = h ? this._meta(h, names) : [];
@@ -1521,14 +1670,14 @@ class Connection {
     const byPos = e => {
       if (e.t !== 'lit' || typeof e.v !== 'number') return e;
       const it = q.items[e.v - 1];
-      if (!it || it.star) fail('ER_BAD_FIELD_ERROR', `未知的欄位位置 '${e.v}'`);
+      if (!it || it.star) fail('ER_BAD_FIELD_ERROR', $t`未知的欄位位置 '${e.v}'`);
       return it.e;
     };
     const group = q.group.map(e => expand(byPos(e), true));
     const having = q.having && expand(q.having);
     const order = q.order.map(o => ({ e: expand(byPos(o.e)), desc: o.desc }));
     const grouped = group.length > 0 || hasAgg(q.items.map(i => i.e || null)) || (having && hasAgg(having)) || hasAgg(order.map(o => o.e));
-    if (grouped && q.items.some(i => i.star)) fail('ER_WRONG_FIELD_WITH_GROUP', '使用彙總函式或 GROUP BY 時不可 SELECT *');
+    if (grouped && q.items.some(i => i.star)) fail('ER_WRONG_FIELD_WITH_GROUP', $t`使用彙總函式或 GROUP BY 時不可 SELECT *`);
 
     // 全部先編譯，讓欄位錯誤在讀資料前就出現
     const wins = [], outScope = { ...base, agg: grouped }, listScope = { ...outScope, wins, windows: q.windows };
@@ -1539,8 +1688,8 @@ class Connection {
     const hf = having && compile(having, outScope);
     const items = q.items.map(it => {
       if (!it.star) return { name: it.name, f: compile(it.e, listScope) };
-      if (it.q && !tables.some(t => t.alias === it.q)) fail('ER_BAD_TABLE_ERROR', `未知的資料表 '${it.q}'`);
-      if (!tables.length) fail('ER_NO_TABLES_USED', 'SELECT * 需要 FROM');
+      if (it.q && !tables.some(t => t.alias === it.q)) fail('ER_BAD_TABLE_ERROR', $t`未知的資料表 '${it.q}'`);
+      if (!tables.length) fail('ER_NO_TABLES_USED', $t`SELECT * 需要 FROM`);
       return it;
     });
     const of = order.map(o => ({ f: compile(o.e, listScope), desc: o.desc }));
@@ -1636,13 +1785,13 @@ class Connection {
     cols.forEach((n, i) => {
       if (n === '_key') { if (!isNil(vals[i]) && vals[i] !== DEFAULT) key = vals[i]; return; }
       if (tbl.cols) {
-        const c = tbl.cols.find(c => c.name.toLowerCase() === n.toLowerCase()) || fail('ER_BAD_FIELD_ERROR', `未知的欄位 '${n}'`);
+        const c = tbl.cols.find(c => c.name.toLowerCase() === n.toLowerCase()) || fail('ER_BAD_FIELD_ERROR', $t`未知的欄位 '${n}'`);
         n = c.name;
       }
       v[n] = vals[i] === DEFAULT ? undefined : vals[i];
     });
     if (!tbl.cols) {
-      if ('_value' in v) { if (Object.keys(v).length > 1) fail('ER_WRONG_VALUE', '_value 不可與其他欄位同時寫入'); return { v: v._value, key }; }
+      if ('_value' in v) { if (Object.keys(v).length > 1) fail('ER_WRONG_VALUE', $t`_value 不可與其他欄位同時寫入`); return { v: v._value, key }; }
       for (const n of Object.keys(v)) if (v[n] === undefined) delete v[n]; else if (n.includes('.')) { const x = v[n]; delete v[n]; setPath(v, n.split('.'), x); }
       if (tbl.auto && typeof tbl.keyPath === 'string' && v[tbl.keyPath] === null) delete v[tbl.keyPath];
       return { v, key };
@@ -1650,7 +1799,7 @@ class Connection {
     for (const c of tbl.cols) {
       if (v[c.name] === undefined) {
         if (c.auto) { delete v[c.name]; continue; }
-        if (c.default === null && !c.nullable) fail('ER_NO_DEFAULT_FOR_FIELD', `欄位 '${c.name}' 沒有預設值，必須提供`);
+        if (c.default === null && !c.nullable) fail('ER_NO_DEFAULT_FOR_FIELD', $t`欄位 '${c.name}' 沒有預設值，必須提供`);
         v[c.name] = c.default?.now ? coerce(c, new Date()) : c.default;
       } else if (v[c.name] === null && c.auto) delete v[c.name];
       else v[c.name] = checked(c, v[c.name]);
@@ -1672,8 +1821,8 @@ class Connection {
       let vals;
       if (sel) { vals = sel.matrix; cols = cols || (tbl.cols ? null : sel.names); }
       else vals = q.rows.map(r => r.map(e => e.t === 'default' ? DEFAULT : compile(e, top)({ r: [], k: [] })));
-      if (!cols) { if (!tbl.cols) fail('ER_WRONG_VALUE_COUNT', '此資料表沒有欄位定義，INSERT 必須列出欄位名稱'); cols = tbl.cols.map(c => c.name); }
-      vals.forEach((v, i) => { if (v.length !== cols.length) fail('ER_WRONG_VALUE_COUNT_ON_ROW', `第 ${i + 1} 列的值數量（${v.length}）與欄位數量（${cols.length}）不符`); });
+      if (!cols) { if (!tbl.cols) fail('ER_WRONG_VALUE_COUNT', $t`此資料表沒有欄位定義，INSERT 必須列出欄位名稱`); cols = tbl.cols.map(c => c.name); }
+      vals.forEach((v, i) => { if (v.length !== cols.length) fail('ER_WRONG_VALUE_COUNT_ON_ROW', $t`第 ${i + 1} 列的值數量（${v.length}）與欄位數量（${cols.length}）不符`); });
       rows = vals.map(v => this._row(tbl, cols, v));
     }
     const dup = q.dup && compileSet(q.dup, scope);
@@ -1754,7 +1903,7 @@ class Connection {
   async x_truncate(q) {
     const h = await this._open(); this._meta(h, [q.table]);
     const [r] = this.fkChecks ? this._refsTo(h, q.table) : [];
-    if (r) fail('ER_TRUNCATE_ILLEGAL_FK', `無法清空 '${q.table}'：被 '${r.table}' 的外來鍵 '${r.fk.name}' 參照，請改用 DELETE`);
+    if (r) fail('ER_TRUNCATE_ILLEGAL_FK', $t`無法清空 '${q.table}'：被 '${r.table}' 的外來鍵 '${r.fk.name}' 參照，請改用 DELETE`);
     await this._tx(h, [q.table], 'readwrite', tx => req(tx.objectStore(q.table).clear()));
     return OK();
   }
@@ -1765,21 +1914,21 @@ class Connection {
   async x_showdb(q) { return table(['Database'], (await listDatabases()).filter(likeF(q.like)).map(n => [n])); }
   async x_showtables(q) { const h = await this._open(); return table(['Tables_in_' + this.database], this._tables(h).filter(likeF(q.like)).map(n => [n])); }
   async x_use(q) {
-    if (!(await listDatabases()).includes(q.db)) fail('ER_BAD_DB_ERROR', `未知的資料庫 '${q.db}'`);
+    if (!(await listDatabases()).includes(q.db)) fail('ER_BAD_DB_ERROR', $t`未知的資料庫 '${q.db}'`);
     this._close(); this.database = q.db; return OK();
   }
   async x_createdb(q) {
-    if ((await listDatabases()).includes(q.db)) { if (q.ine) return OK(); fail('ER_DB_CREATE_EXISTS', `無法建立資料庫 '${q.db}'：已經存在`); }
+    if ((await listDatabases()).includes(q.db)) { if (q.ine) return OK(); fail('ER_DB_CREATE_EXISTS', $t`無法建立資料庫 '${q.db}'：已經存在`); }
     (await openDB(q.db, 1, () => {})).close(); return OK(1);
   }
   async x_dropdb(q) {
-    if (!(await listDatabases()).includes(q.db)) { if (q.ie) return OK(); fail('ER_DB_DROP_EXISTS', `無法刪除資料庫 '${q.db}'：不存在`); }
+    if (!(await listDatabases()).includes(q.db)) { if (q.ie) return OK(); fail('ER_DB_DROP_EXISTS', $t`無法刪除資料庫 '${q.db}'：不存在`); }
     if (this.database === q.db) this._close();
     await new Promise((ok, no) => {
       const r = indexedDB.deleteDatabase(q.db); let t = 0;
       r.onsuccess = () => { clearTimeout(t); ok(); };
       r.onerror = () => { clearTimeout(t); no(r.error); };
-      r.onblocked = () => { t = setTimeout(() => no(new SQLError('ER_LOCK_WAIT_TIMEOUT', `資料庫 '${q.db}' 正被其他分頁使用。刪除要求已送出，待那些分頁關閉後就會完成`)), BLOCK_MS); };
+      r.onblocked = () => { t = setTimeout(() => no(new SQLError('ER_LOCK_WAIT_TIMEOUT', $t`資料庫 '${q.db}' 正被其他分頁使用。刪除要求已送出，待那些分頁關閉後就會完成`)), BLOCK_MS); };
     });
     if (this.database === q.db) this.database = null;
     return OK();
@@ -1826,17 +1975,17 @@ class Connection {
 
   async x_create(q) {
     const h = await this._open();
-    if (q.table === SCHEMA) fail('ER_WRONG_TABLE_NAME', '這是保留的資料表名稱');
-    if (h.db.objectStoreNames.contains(q.table)) { if (q.ine) return OK(); fail('ER_TABLE_EXISTS_ERROR', `資料表 '${q.table}' 已經存在`); }
-    if (!q.cols.length) fail('ER_TABLE_MUST_HAVE_COLUMNS', '資料表至少需要一個欄位');
-    const find = n => q.cols.find(c => c.name.toLowerCase() === n.toLowerCase()) || fail('ER_KEY_COLUMN_DOES_NOT_EXIST', `索引欄位 '${n}' 不存在`);
+    if (q.table === SCHEMA) fail('ER_WRONG_TABLE_NAME', $t`這是保留的資料表名稱`);
+    if (h.db.objectStoreNames.contains(q.table)) { if (q.ine) return OK(); fail('ER_TABLE_EXISTS_ERROR', $t`資料表 '${q.table}' 已經存在`); }
+    if (!q.cols.length) fail('ER_TABLE_MUST_HAVE_COLUMNS', $t`資料表至少需要一個欄位`);
+    const find = n => q.cols.find(c => c.name.toLowerCase() === n.toLowerCase()) || fail('ER_KEY_COLUMN_DOES_NOT_EXIST', $t`索引欄位 '${n}' 不存在`);
     const pk = q.pk && q.pk.map(n => { const c = find(n); c.nullable = false; return c; });
     const auto = q.cols.filter(c => c.auto);
-    if (auto.length && (auto.length > 1 || !pk || pk.length > 1 || pk[0] !== auto[0])) fail('ER_WRONG_AUTO_KEY', 'AUTO_INCREMENT 只能用在單一欄位的主鍵');
-    if (auto.length && !INT.has(auto[0].type)) fail('ER_WRONG_FIELD_SPEC', 'AUTO_INCREMENT 欄位必須是整數');
+    if (auto.length && (auto.length > 1 || !pk || pk.length > 1 || pk[0] !== auto[0])) fail('ER_WRONG_AUTO_KEY', $t`AUTO_INCREMENT 只能用在單一欄位的主鍵`);
+    if (auto.length && !INT.has(auto[0].type)) fail('ER_WRONG_FIELD_SPEC', $t`AUTO_INCREMENT 欄位必須是整數`);
     const idx = q.idx.map(x => ({ ...x, cols: x.cols.map(n => find(n).name) }));
     checkKeyable(q.cols, [...(pk || []).map(c => c.name), ...idx.flatMap(x => x.cols)]);
-    if (new Set(idx.map(x => x.name)).size < idx.length) fail('ER_DUP_KEYNAME', '索引名稱重複');
+    if (new Set(idx.map(x => x.name)).size < idx.length) fail('ER_DUP_KEYNAME', $t`索引名稱重複`);
     const cols = cleanCols(q.cols), keyPath = pk ? (pk.length > 1 ? pk.map(c => c.name) : pk[0].name) : null;
     const self = { name: q.table, cols, keyPath, auto: auto.length > 0, indexes: idx.map(x => ({ name: x.name, keyPath: x.cols.length > 1 ? x.cols : x.cols[0], unique: x.unique })), fks: [], checks: [] };
     for (const fk of q.fks) addConstraint(self, 'fk', fk);
@@ -1859,20 +2008,20 @@ class Connection {
    */
   _validate(h, self, fresh, refs) {
     for (const c of self.checks) {
-      try { compileCheck(c, self); } catch (e) { fail(e.code === 'ER_BAD_FIELD_ERROR' ? 'ER_DEPENDENT_BY_CHECK_CONSTRAINT' : e.code, `CHECK 條件 '${c.name}'：${e.message}`); }
+      try { compileCheck(c, self); } catch (e) { fail(e.code === 'ER_BAD_FIELD_ERROR' ? 'ER_DEPENDENT_BY_CHECK_CONSTRAINT' : e.code, $t`CHECK 條件 '${c.name}'：${e.message}`); }
     }
     const all = this._tables(h);
     for (const fk of self.fks) {
       const isNew = fresh.has(fk);
-      fk.cols = fk.cols.map(n => findCol(self.cols, n)?.name || fail(isNew ? 'ER_KEY_COLUMN_DOES_NOT_EXIST' : 'ER_FK_COLUMN_CANNOT_DROP', isNew ? `外來鍵欄位 '${n}' 不存在` : `欄位 '${n}' 是外來鍵 '${fk.name}' 的一部分，請先移除外來鍵`));
-      if (new Set(fk.cols).size < fk.cols.length) fail('ER_WRONG_FK_DEF', `外來鍵 '${fk.name}' 的欄位重複`);
+      fk.cols = fk.cols.map(n => findCol(self.cols, n)?.name || fail(isNew ? 'ER_KEY_COLUMN_DOES_NOT_EXIST' : 'ER_FK_COLUMN_CANNOT_DROP', isNew ? $t`外來鍵欄位 '${n}' 不存在` : $t`欄位 '${n}' 是外來鍵 '${fk.name}' 的一部分，請先移除外來鍵`));
+      if (new Set(fk.cols).size < fk.cols.length) fail('ER_WRONG_FK_DEF', $t`外來鍵 '${fk.name}' 的欄位重複`);
       checkKeyable(self.cols, fk.cols);
-      if ([fk.onDelete, fk.onUpdate].includes('SET NULL')) for (const n of fk.cols) if (!findCol(self.cols, n).nullable) fail('ER_FK_COLUMN_NOT_NULL', `欄位 '${n}' 是 NOT NULL，外來鍵 '${fk.name}' 不能使用 SET NULL`);
+      if ([fk.onDelete, fk.onUpdate].includes('SET NULL')) for (const n of fk.cols) if (!findCol(self.cols, n).nullable) fail('ER_FK_COLUMN_NOT_NULL', $t`欄位 '${n}' 是 NOT NULL，外來鍵 '${fk.name}' 不能使用 SET NULL`);
       const parent = fk.ref === self.name ? self : all.includes(fk.ref) ? this._meta(h, [fk.ref])[0] : null;
       if (parent) pairKeys(self, fk, parent, isNew);
-      else if (isNew && this.fkChecks) fail('ER_FK_CANNOT_OPEN_PARENT', `外來鍵 '${fk.name}' 參照的資料表 '${fk.ref}' 不存在`);
+      else if (isNew && this.fkChecks) fail('ER_FK_CANNOT_OPEN_PARENT', $t`外來鍵 '${fk.name}' 參照的資料表 '${fk.ref}' 不存在`);
       if (keySource(self, fk.cols)) continue;
-      if (!isNew) fail('ER_DROP_INDEX_FK', `外來鍵 '${fk.name}' 需要這個索引，不能移除`);
+      if (!isNew) fail('ER_DROP_INDEX_FK', $t`外來鍵 '${fk.name}' 需要這個索引，不能移除`);
       let name = fk.name; while (self.indexes.some(x => x.name === name)) name += '_fk';
       self.indexes.push({ name, keyPath: fk.cols.length > 1 ? [...fk.cols] : fk.cols[0], unique: false });
     }
@@ -1880,10 +2029,10 @@ class Connection {
   }
   async x_drop(q) {
     const h = await this._open(), all = this._tables(h), names = q.tables.filter(n => all.includes(n));
-    if (names.length < q.tables.length && !q.ie) fail('ER_BAD_TABLE_ERROR', `未知的資料表 '${q.tables.find(n => !all.includes(n))}'`);
+    if (names.length < q.tables.length && !q.ie) fail('ER_BAD_TABLE_ERROR', $t`未知的資料表 '${q.tables.find(n => !all.includes(n))}'`);
     if (this.fkChecks) for (const n of names) {
       const r = this._refsTo(h, n).find(r => !names.includes(r.table));
-      if (r) fail('ER_FK_CANNOT_DROP_PARENT', `無法刪除 '${n}'：被 '${r.table}' 的外來鍵 '${r.fk.name}' 參照`);
+      if (r) fail('ER_FK_CANNOT_DROP_PARENT', $t`無法刪除 '${n}'：被 '${r.table}' 的外來鍵 '${r.fk.name}' 參照`);
     }
     if (names.length) await this._upgrade((db, tx) => {
       for (const n of new Set(names)) { db.deleteObjectStore(n); if (db.objectStoreNames.contains(SCHEMA)) tx.objectStore(SCHEMA).delete(n); }
@@ -1896,7 +2045,7 @@ class Connection {
     const idx = new Map(t.indexes.map(x => [x.name, x])), steps = []; // 每個 step 收到 { db, tx, st }
     const self = { fks: structuredClone(t.fks), checks: structuredClone(t.checks) }, fresh = new Set(), verify = new Set();
     const kin = structuredClone(this._refsTo(h, q.table)); // 其他表參照這張表的外來鍵，改名時一併更新
-    const col = n => findCol(cols, n) || fail('ER_BAD_FIELD_ERROR', `未知的欄位 '${n}'`);
+    const col = n => findCol(cols, n) || fail('ER_BAD_FIELD_ERROR', $t`未知的欄位 '${n}'`);
     const place = (c, pos) => {
       if (!pos) return;
       cols = cols.filter(x => x !== c);
@@ -1907,29 +2056,29 @@ class Connection {
       const a = { ...a0, col: a0.col && { ...a0.col } };
       if ((a.a === 'addcol' || a.a === 'modcol') && a.unique) a.idx = { name: a.col.name, cols: [a.col.name], unique: true };
       if (a.a === 'addcol') {
-        if (!cols) unsupported('此資料表沒有欄位定義，直接 INSERT 或 UPDATE 新欄位即可');
-        if (findCol(cols, a.col.name)) fail('ER_DUP_FIELDNAME', `欄位名稱重複 '${a.col.name}'`);
+        if (!cols) unsupported($t`此資料表沒有欄位定義，直接 INSERT 或 UPDATE 新欄位即可`);
+        if (findCol(cols, a.col.name)) fail('ER_DUP_FIELDNAME', $t`欄位名稱重複 '${a.col.name}'`);
         const c = a.col;
         let dv = c.default?.now ? coerce(c, new Date()) : c.default;
-        if (dv === null && !c.nullable) dv = INT.has(c.type) || REAL.has(c.type) ? 0 : TEXT.has(c.type) ? (c.type === 'ENUM' ? c.args[0] : '') : fail('ER_NO_DEFAULT_FOR_FIELD', `NOT NULL 欄位 '${c.name}' 需要 DEFAULT`);
+        if (dv === null && !c.nullable) dv = INT.has(c.type) || REAL.has(c.type) ? 0 : TEXT.has(c.type) ? (c.type === 'ENUM' ? c.args[0] : '') : fail('ER_NO_DEFAULT_FOR_FIELD', $t`NOT NULL 欄位 '${c.name}' 需要 DEFAULT`);
         cols.push(c); place(c, a.pos);
         if (dv !== null) steps.push(x => eachRow(x.st, v => { v[c.name] = dv; }));
       }
       if (a.a === 'modcol') { // MODIFY、CHANGE、RENAME COLUMN
-        if (!cols) unsupported('此資料表沒有欄位定義，無法修改欄位');
+        if (!cols) unsupported($t`此資料表沒有欄位定義，無法修改欄位`);
         const old = col(a.name), c = a.col || { ...old }, inPk = pk.includes(old.name), was = old.name, now = c.name = a.to ?? was;
         const clash = findCol(cols, now);
-        if (clash && clash !== old) fail('ER_DUP_FIELDNAME', `欄位名稱重複 '${now}'`);
-        if (now === '_key' || now === '_value') fail('ER_WRONG_COLUMN_NAME', `${now} 是保留的虛擬欄位名稱`);
+        if (clash && clash !== old) fail('ER_DUP_FIELDNAME', $t`欄位名稱重複 '${now}'`);
+        if (now === '_key' || now === '_value') fail('ER_WRONG_COLUMN_NAME', $t`${now} 是保留的虛擬欄位名稱`);
         if (a.idx) a.idx = { ...a.idx, name: now, cols: [now] };
         if (inPk) c.nullable = false;
-        if (c.auto && (!inPk || pk.length > 1)) fail('ER_WRONG_AUTO_KEY', 'AUTO_INCREMENT 只能用在單一欄位的主鍵');
-        if (c.auto && !INT.has(c.type)) fail('ER_WRONG_FIELD_SPEC', 'AUTO_INCREMENT 欄位必須是整數');
+        if (c.auto && (!inPk || pk.length > 1)) fail('ER_WRONG_AUTO_KEY', $t`AUTO_INCREMENT 只能用在單一欄位的主鍵`);
+        if (c.auto && !INT.has(c.type)) fail('ER_WRONG_FIELD_SPEC', $t`AUTO_INCREMENT 欄位必須是整數`);
         cols[cols.indexOf(old)] = c; place(c, a.pos);
         const renamed = now !== was, retyped = typeText(c) !== typeText(old), swap = n => n === was ? now : n;
         const conv = v => {
           const x = v[was] ?? null, y = retyped ? coerce(c, x) : x;
-          if (y === null && !c.nullable) fail('ER_INVALID_USE_OF_NULL', `欄位 '${now}' 含有 NULL，不能改為 NOT NULL`);
+          if (y === null && !c.nullable) fail('ER_INVALID_USE_OF_NULL', $t`欄位 '${now}' 含有 NULL，不能改為 NOT NULL`);
           delete v[was]; if (y !== null) v[now] = y;
         };
         const hit = [...idx.values()].filter(x => [].concat(x.keyPath).includes(was));
@@ -1959,10 +2108,10 @@ class Connection {
         }
       }
       if (a.a === 'dropcol') {
-        if (!cols) unsupported('此資料表沒有欄位定義，無法 DROP COLUMN');
-        const c = findCol(cols, a.name) || fail('ER_CANT_DROP_FIELD_OR_KEY', `欄位 '${a.name}' 不存在`);
-        if (pk.includes(c.name)) unsupported('不能移除主鍵欄位');
-        if (cols.length === 1) fail('ER_CANT_REMOVE_ALL_FIELDS', '不能移除最後一個欄位，請改用 DROP TABLE');
+        if (!cols) unsupported($t`此資料表沒有欄位定義，無法 DROP COLUMN`);
+        const c = findCol(cols, a.name) || fail('ER_CANT_DROP_FIELD_OR_KEY', $t`欄位 '${a.name}' 不存在`);
+        if (pk.includes(c.name)) unsupported($t`不能移除主鍵欄位`);
+        if (cols.length === 1) fail('ER_CANT_REMOVE_ALL_FIELDS', $t`不能移除最後一個欄位，請改用 DROP TABLE`);
         cols = cols.filter(x => x !== c);
         const gone = [...idx.values()].filter(x => [].concat(x.keyPath).includes(c.name)).map(x => x.name);
         gone.forEach(n => idx.delete(n));
@@ -1970,27 +2119,27 @@ class Connection {
       }
       if (a.idx) {
         const x = { ...a.idx };
-        if (idx.has(x.name)) fail('ER_DUP_KEYNAME', `索引名稱重複 '${x.name}'`);
-        if (cols) { x.cols = x.cols.map(n => (findCol(cols, n) || fail('ER_KEY_COLUMN_DOES_NOT_EXIST', `索引欄位 '${n}' 不存在`)).name); checkKeyable(cols, x.cols); }
+        if (idx.has(x.name)) fail('ER_DUP_KEYNAME', $t`索引名稱重複 '${x.name}'`);
+        if (cols) { x.cols = x.cols.map(n => (findCol(cols, n) || fail('ER_KEY_COLUMN_DOES_NOT_EXIST', $t`索引欄位 '${n}' 不存在`)).name); checkKeyable(cols, x.cols); }
         const def = { name: x.name, keyPath: x.cols.length > 1 ? x.cols : x.cols[0], unique: x.unique };
         idx.set(x.name, def);
         steps.push(x => { makeIndex(x.st, def); });
       }
       if (a.a === 'dropindex') {
-        if (!idx.delete(a.name)) fail('ER_CANT_DROP_FIELD_OR_KEY', `索引 '${a.name}' 不存在`);
+        if (!idx.delete(a.name)) fail('ER_CANT_DROP_FIELD_OR_KEY', $t`索引 '${a.name}' 不存在`);
         steps.push(x => { x.st.deleteIndex(a.name); });
       }
       if (a.fk || a.check || a.checks?.length) {
-        if (!cols) unsupported('此資料表沒有欄位定義，不能新增外來鍵或 CHECK');
+        if (!cols) unsupported($t`此資料表沒有欄位定義，不能新增外來鍵或 CHECK`);
         if (a.fk) addCons('fk', a.a === 'modcol' ? { ...a.fk, cols: [a.col.name] } : a.fk);
         for (const c of [a.check, ...(a.checks || [])]) if (c) addCons('check', c);
       }
       if (a.a === 'dropcons') {
         const drop = k => { const i = self[k].findIndex(x => x.name.toLowerCase() === a.name.toLowerCase()); if (i >= 0) { const [x] = self[k].splice(i, 1); fresh.delete(x); verify.delete(x); } return i >= 0; };
-        if (!(a.kind !== 'check' && drop('fks')) && !(a.kind !== 'fk' && drop('checks'))) fail('ER_CANT_DROP_FIELD_OR_KEY', `條件約束 '${a.name}' 不存在`);
+        if (!(a.kind !== 'check' && drop('fks')) && !(a.kind !== 'fk' && drop('checks'))) fail('ER_CANT_DROP_FIELD_OR_KEY', $t`條件約束 '${a.name}' 不存在`);
       }
       if (a.a === 'rename') {
-        if (a.to === SCHEMA || (a.to !== name && h.db.objectStoreNames.contains(a.to))) fail('ER_TABLE_EXISTS_ERROR', `資料表 '${a.to}' 已經存在`);
+        if (a.to === SCHEMA || (a.to !== name && h.db.objectStoreNames.contains(a.to))) fail('ER_TABLE_EXISTS_ERROR', $t`資料表 '${a.to}' 已經存在`);
         for (const k of self.fks) if (k.ref === name) k.ref = a.to;
         for (const k of kin) k.fk.ref = a.to;
         name = a.to; steps.push(x => { x.st.name = a.to; });
@@ -2030,7 +2179,7 @@ const schemaRow = t => ({ table: t.name, columns: cleanCols(t.cols), fks: t.fks,
 /** 加入外來鍵或 CHECK，沒有名稱時自動命名 */
 function addConstraint(t, kind, def) {
   const list = kind === 'fk' ? t.fks : t.checks, d = { ...def }, taken = n => list.some(x => x.name.toLowerCase() === n.toLowerCase());
-  if (d.name) { if (taken(d.name)) fail(kind === 'fk' ? 'ER_FK_DUP_NAME' : 'ER_CHECK_CONSTRAINT_DUP_NAME', `條件約束名稱重複 '${d.name}'`); }
+  if (d.name) { if (taken(d.name)) fail(kind === 'fk' ? 'ER_FK_DUP_NAME' : 'ER_CHECK_CONSTRAINT_DUP_NAME', $t`條件約束名稱重複 '${d.name}'`); }
   else for (let i = 1; !d.name || taken(d.name); i++) d.name = `${t.name}_${kind === 'fk' ? 'ibfk' : 'chk'}_${i}`;
   if (kind === 'check') d.expr = rewriteExpr(d.expr, t.name);
   list.push(d);
@@ -2050,14 +2199,14 @@ function rewriteExpr(src, table, from, to) {
 function compileCheck(c, tbl) {
   const p = new Parser(c.expr), e = p.expr();
   if (p.tok.t !== 'eof') p.err();
-  if (has(e, x => x.t === 'sub' || x.sub || x.t === 'agg' || x.t === 'win')) unsupported('CHECK 不可使用子查詢、彙總函式或視窗函式');
+  if (has(e, x => x.t === 'sub' || x.sub || x.t === 'agg' || x.t === 'win')) unsupported($t`CHECK 不可使用子查詢、彙總函式或視窗函式`);
   const scope = { ...EMPTY_SCOPE, tables: [{ ...tbl, alias: tbl.name }] };
-  mapAst(e, x => { if (x.t === 'col' && tbl.auto && resolve(x, scope).path?.[0] === tbl.keyPath) fail('ER_CHECK_CONSTRAINT_REFERS_AUTO_INCREMENT_COLUMN', '不可參照 AUTO_INCREMENT 欄位'); });
+  mapAst(e, x => { if (x.t === 'col' && tbl.auto && resolve(x, scope).path?.[0] === tbl.keyPath) fail('ER_CHECK_CONSTRAINT_REFERS_AUTO_INCREMENT_COLUMN', $t`不可參照 AUTO_INCREMENT 欄位`); });
   return compile(e, scope);
 }
 function rowCheck(tbl) {
   const list = tbl.checks.filter(c => c.enforced).map(c => ({ name: c.name, f: compileCheck(c, tbl) }));
-  return v => { for (const c of list) if (truth(c.f({ r: [v], k: [] })) === false) fail('ER_CHECK_CONSTRAINT_VIOLATED', `違反 CHECK 條件 '${c.name}'`); };
+  return v => { for (const c of list) if (truth(c.f({ r: [v], k: [] })) === false) fail('ER_CHECK_CONSTRAINT_VIOLATED', $t`違反 CHECK 條件 '${c.name}'`); };
 }
 
 /** 鍵恰好由 cols 組成的主鍵或索引；key() 把依 cols 排列的值轉成它的鍵 */
@@ -2072,17 +2221,17 @@ function keySource(t, cols, unique) {
 }
 const keyKind = c => INT.has(c.type) ? 'INT' : REAL.has(c.type) ? 'REAL' : TEXT.has(c.type) ? 'TEXT' : c.type;
 function pairKeys(child, fk, parent, isNew) {
-  if (!parent.cols) unsupported(`資料表 '${parent.name}' 沒有欄位定義，不能被外來鍵參照`);
-  fk.refCols = fk.refCols.map(n => findCol(parent.cols, n)?.name || fail(isNew ? 'ER_FK_NO_COLUMN_PARENT' : 'ER_FK_COLUMN_CANNOT_DROP_CHILD', isNew ? `資料表 '${parent.name}' 沒有欄位 '${n}'` : `欄位 '${n}' 被 '${child.name}' 的外來鍵 '${fk.name}' 參照`));
-  if (!keySource(parent, fk.refCols, true)) fail(isNew ? 'ER_FK_NO_INDEX_PARENT' : 'ER_DROP_INDEX_FK', `外來鍵 '${fk.name}' 參照的 '${parent.name}' (${fk.refCols.join(', ')}) 必須是主鍵或 UNIQUE 索引`);
+  if (!parent.cols) unsupported($t`資料表 '${parent.name}' 沒有欄位定義，不能被外來鍵參照`);
+  fk.refCols = fk.refCols.map(n => findCol(parent.cols, n)?.name || fail(isNew ? 'ER_FK_NO_COLUMN_PARENT' : 'ER_FK_COLUMN_CANNOT_DROP_CHILD', isNew ? $t`資料表 '${parent.name}' 沒有欄位 '${n}'` : $t`欄位 '${n}' 被 '${child.name}' 的外來鍵 '${fk.name}' 參照`));
+  if (!keySource(parent, fk.refCols, true)) fail(isNew ? 'ER_FK_NO_INDEX_PARENT' : 'ER_DROP_INDEX_FK', $t`外來鍵 '${fk.name}' 參照的 '${parent.name}' (${fk.refCols.join(', ')}) 必須是主鍵或 UNIQUE 索引`);
   fk.cols.forEach((n, i) => {
     const a = findCol(child.cols, n), b = findCol(parent.cols, fk.refCols[i]);
-    if (keyKind(a) !== keyKind(b)) fail('ER_FK_INCOMPATIBLE_COLUMNS', `外來鍵 '${fk.name}' 的欄位 '${n}'（${a.type}）與 '${fk.refCols[i]}'（${b.type}）型別不相容`);
+    if (keyKind(a) !== keyKind(b)) fail('ER_FK_INCOMPATIBLE_COLUMNS', $t`外來鍵 '${fk.name}' 的欄位 '${n}'（${a.type}）與 '${fk.refCols[i]}'（${b.type}）型別不相容`);
   });
 }
 /** 依序取值；任一為 NULL 時回傳 null，代表沒有參照（MATCH SIMPLE） */
 const valsOf = (v, cols) => { const a = cols.map(c => v[c]); return a.some(isNil) ? null : a; };
-const noParent = (t, fk) => new SQLError('ER_NO_REFERENCED_ROW_2', `'${t.name}' 的外來鍵 '${fk.name}' 在 '${fk.ref}' (${fk.refCols.join(', ')}) 找不到對應的資料`);
+const noParent = (t, fk) => new SQLError('ER_NO_REFERENCED_ROW_2', $t`'${t.name}' 的外來鍵 '${fk.name}' 在 '${fk.ref}' (${fk.refCols.join(', ')}) 找不到對應的資料`);
 async function verifyFk(tx, child, fk, parent) {
   const src = keySource(parent, fk.refCols, true), at = src.open(tx.objectStore(parent.name)), seen = new Set();
   for (const v of await req(tx.objectStore(child.name).getAll())) {
@@ -2132,7 +2281,7 @@ class Writer {
   async flush() {
     await Promise.all([...this.pend.values()].map(async ({ c, fk, vals, fromParent }) => {
       if (await this.hasParent(fk, vals) || !(await this.rows(c, fk.cols, vals)).length) return;
-      throw fromParent ? new SQLError('ER_ROW_IS_REFERENCED_2', `無法刪除或更新 '${fk.ref}'：仍被 '${c.name}' 的外來鍵 '${fk.name}' 參照`) : noParent(c, fk);
+      throw fromParent ? new SQLError('ER_ROW_IS_REFERENCED_2', $t`無法刪除或更新 '${fk.ref}'：仍被 '${c.name}' 的外來鍵 '${fk.name}' 參照`) : noParent(c, fk);
     }));
   }
   async del(t, rows) {
@@ -2155,7 +2304,7 @@ class Writer {
       this.check(t, n);
       if (t.keyPath === null) { puts.push({ n, k }); continue; }
       const nk = keyOf(n, t.keyPath);
-      try { indexedDB.cmp(nk, nk); } catch { fail('ER_BAD_NULL_ERROR', '主鍵不可為 NULL 或無效的值'); }
+      try { indexedDB.cmp(nk, nk); } catch { fail('ER_BAD_NULL_ERROR', $t`主鍵不可為 NULL 或無效的值`); }
       if (keyEq(nk, k)) puts.push({ n }); else moves.push({ n, k });
     }
     for (const m of moves) await req(st.delete(m.k));
@@ -2180,7 +2329,7 @@ class Writer {
           const n = structuredClone(kid.v);
           fk.cols.forEach((k, i) => {
             const y = fk.onUpdate === 'CASCADE' ? x.n[fk.refCols[i]] : null;
-            if (isNil(y) && !findCol(c.cols, k).nullable) fail('ER_BAD_NULL_ERROR', `欄位 '${k}' 不可為 NULL`);
+            if (isNil(y) && !findCol(c.cols, k).nullable) fail('ER_BAD_NULL_ERROR', $t`欄位 '${k}' 不可為 NULL`);
             if (isNil(y)) delete n[k]; else n[k] = y;
           });
           hit.push({ ...kid, n });
@@ -2233,7 +2382,7 @@ function describeStore(st, rec) {
   };
 }
 function checkKeyable(cols, names) {
-  for (const n of names) { const c = cols.find(c => c.name === n); if (c.type === 'JSON' || BIN.has(c.type)) fail('ER_JSON_USED_AS_KEY', `${c.type} 欄位 '${n}' 不能當作索引或主鍵`); }
+  for (const n of names) { const c = cols.find(c => c.name === n); if (c.type === 'JSON' || BIN.has(c.type)) fail('ER_JSON_USED_AS_KEY', $t`${c.type} 欄位 '${n}' 不能當作索引或主鍵`); }
 }
 function eachRow(st, fn) {
   return new Promise((ok, no) => {
@@ -2299,13 +2448,13 @@ function mergeCols(j, tables, scope) {
   const ti = scope.tables.length, right = tables[ti], using = new Map(scope.using);
   let names = j.using;
   if (j.natural) {
-    if (tables.slice(0, ti + 1).some(t => !t.cols)) unsupported('沒有欄位定義的資料表不能使用 NATURAL JOIN，請改用 USING 或 ON');
+    if (tables.slice(0, ti + 1).some(t => !t.cols)) unsupported($t`沒有欄位定義的資料表不能使用 NATURAL JOIN，請改用 USING 或 ON`);
     names = right.cols.map(c => c.name).filter(n => scope.tables.some((t, i) => colIn(t, i, [n])));
   }
   if (!names) return { on: j.on, using, names: [] };
   let on = null;
   names = names.map(n => {
-    const a = resolve({ q: [], n }, { ...scope, parent: null }), b = colIn(right, ti, [n]) || fail('ER_BAD_FIELD_ERROR', `未知的欄位 '${right.alias}.${n}'`);
+    const a = resolve({ q: [], n }, { ...scope, parent: null }), b = colIn(right, ti, [n]) || fail('ER_BAD_FIELD_ERROR', $t`未知的欄位 '${right.alias}.${n}'`);
     const e = { t: 'bin', op: '=', a: { t: 'col', q: [], n, at: a }, b: { t: 'col', q: [], n, at: b } }, k = n.toLowerCase(), old = using.get(k);
     on = on ? { t: 'bin', op: 'AND', a: on, b: e } : e;
     using.set(k, { i: j.type === 'right' ? ti : a.i, set: new Set([...(old ? old.set : [a.i]), ti]) });
@@ -2341,10 +2490,10 @@ function joinRows(left, right, j, up) {
 
 /** 把查詢結果包裝成可放在 FROM 的表 */
 function derived({ names, matrix }, alias, cols) {
-  if (cols && cols.length !== names.length) fail('ER_VIEW_WRONG_LIST', `'${alias}' 的欄位清單有 ${cols.length} 個，查詢結果有 ${names.length} 個`);
+  if (cols && cols.length !== names.length) fail('ER_VIEW_WRONG_LIST', $t`'${alias}' 的欄位清單有 ${cols.length} 個，查詢結果有 ${names.length} 個`);
   names = cols || names;
   const seen = new Set();
-  for (const n of names) { const k = n.toLowerCase(); if (seen.has(k)) fail('ER_DUP_FIELDNAME', `'${alias}' 的欄位名稱重複 '${n}'，請取別名`); seen.add(k); }
+  for (const n of names) { const k = n.toLowerCase(); if (seen.has(k)) fail('ER_DUP_FIELDNAME', $t`'${alias}' 的欄位名稱重複 '${n}'，請取別名`); seen.add(k); }
   return { name: alias, alias, keyPath: null, auto: false, indexes: [], fks: [], checks: [], cols: names.map(name => ({ name })), rows: matrix.map(m => ({ v: Object.fromEntries(names.map((n, i) => [n, m[i]])), k: null })) };
 }
 /** 查詢的 FROM（含巢狀）是否用到某個名稱 */
@@ -2376,7 +2525,7 @@ const colText = c => [escapeId(c.name), typeText(c), c.nullable ? '' : 'NOT NULL
   isNil(c.default) ? '' : 'DEFAULT ' + (c.default.now ? 'CURRENT_TIMESTAMP' : typeof c.default === 'number' ? c.default : quote(toStr(c.default))),
   c.onUpdate ? 'ON UPDATE CURRENT_TIMESTAMP' : '', c.comment ? 'COMMENT ' + quote(c.comment) : ''].filter(Boolean).join(' ');
 
-const checked = (c, v) => { const x = coerce(c, v); if (x === null && !c.nullable) fail('ER_BAD_NULL_ERROR', `欄位 '${c.name}' 不可為 NULL`); return x; };
+const checked = (c, v) => { const x = coerce(c, v); if (x === null && !c.nullable) fail('ER_BAD_NULL_ERROR', $t`欄位 '${c.name}' 不可為 NULL`); return x; };
 function setPath(o, path, v) {
   path.slice(0, -1).forEach(p => { if (o[p] === null || typeof o[p] !== 'object') o[p] = {}; o = o[p]; });
   o[path[path.length - 1]] = v;
@@ -2386,7 +2535,7 @@ function compileSet(set, scope) {
   const list = set.map(({ path, e }) => {
     if (path.length > 1 && path[0] === t.alias) path = path.slice(1);
     const r = resolve({ q: path.slice(0, -1), n: path[path.length - 1] }, scope);
-    if (!r.path) unsupported('_key 不能直接修改');
+    if (!r.path) unsupported($t`_key 不能直接修改`);
     const col = t.cols && t.cols.find(c => c.name === r.path[0]);
     if (e.t === 'default') { const d = col?.default ?? null; e = d?.now ? { t: 'fn', name: 'NOW', args: [] } : { t: 'lit', v: d }; }
     return { path: r.path, col, f: compile(e, scope) };
@@ -2399,7 +2548,7 @@ function compileSet(set, scope) {
       let x = s.f(ctx);
       if (s.col && s.path.length === 1) x = checked(s.col, x);
       if (s.path.length === 1 && s.path[0] === '_value' && !isObjRow(n)) { changed ||= !same(n, x); ctx.r[0] = n = x; continue; }
-      if (!isObjRow(n)) fail('ER_WRONG_VALUE', '這筆紀錄不是物件，只能修改 _value');
+      if (!isObjRow(n)) fail('ER_WRONG_VALUE', $t`這筆紀錄不是物件，只能修改 _value`);
       const old = getter({ i: 0, path: s.path })(ctx);
       if (!same(old, x)) { changed = true; setPath(n, s.path, structuredClone(x)); }
     }
@@ -2442,18 +2591,18 @@ async function conflict(st, tbl, v, key, selfKey) {
   }
   return null;
 }
-const dupError = c => new SQLError('ER_DUP_ENTRY', c ? `索引 '${c.name}' 的值 '${[].concat(c.val).map(toStr).join('-')}' 重複` : '違反唯一性限制：資料重複');
+const dupError = c => new SQLError('ER_DUP_ENTRY', c ? $t`索引 '${c.name}' 的值 '${[].concat(c.val).map(toStr).join('-')}' 重複` : $t`違反唯一性限制：資料重複`);
 
 async function createConnection(opt = {}) {
   if (typeof opt === 'string') opt = { database: opt };
   if (opt.database && !(await listDatabases()).includes(opt.database)) {
-    if (!opt.createDatabaseIfNotExist) fail('ER_BAD_DB_ERROR', `未知的資料庫 '${opt.database}'`);
+    if (!opt.createDatabaseIfNotExist) fail('ER_BAD_DB_ERROR', $t`未知的資料庫 '${opt.database}'`);
     (await openDB(opt.database, 1, () => {})).close();
   }
   return new Connection(opt.database);
 }
 
-global.IDBSQL = { createConnection, escapeId, escape: v => isNil(v) ? 'NULL' : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : quote(toStr(v)), SQLError, parse: (s, p) => new Parser(s, p).all() };
+global.IDBSQL = { createConnection, setLanguage, functions: [...new Set([...AGGS, ...WINFN, ...Object.keys(FN), 'DATABASE', 'CONVERT', 'DATE_SUB'])], types: [...INT, ...REAL, ...TEXT, ...TIME, ...BIN, 'JSON'], escapeId, escape: v => isNil(v) ? 'NULL' : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : quote(toStr(v)), SQLError, parse: (s, p) => new Parser(s, p).all() };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 /*!

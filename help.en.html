@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyIdxDB Admin Manual and API</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#333;--mut:#6b7178;--nav:#f3f3f3;--line:#ccc;--line2:#e3e3e3;--link:#235a81;--th:#d3dce3;--panel:#f7f7f7;--info:#e8eef1;--infol:#3a6c7e;--hov:#e0e9f0}
+@media(prefers-color-scheme:dark){:root{--bg:#1d2024;--fg:#dcdfe3;--mut:#99a1a9;--nav:#24282d;--line:#454b52;--line2:#33383e;--link:#8abde0;--th:#343d46;--panel:#24282d;--info:#22323a;--infol:#4f8296;--hov:#2d3a45}}
+*{box-sizing:border-box}html{scroll-padding-top:16px}
+body{margin:0;font:15px/1.7 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:var(--fg);background:var(--bg);display:grid;grid-template-columns:240px minmax(0,1fr)}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+nav{background:var(--nav);border-right:1px solid var(--line);padding:14px;position:sticky;top:0;height:100vh;overflow:auto;font-size:13px}
+nav b{display:block;margin:14px 0 2px;color:var(--mut)}nav a{display:block;padding:2px 6px;border-radius:3px}nav a:hover{background:var(--hov)}nav .top{font-size:16px;font-weight:700}
+main{padding:28px 32px 80px;max-width:900px}
+h1{font-size:26px;margin:0 0 8px}h2{font-size:21px;margin:44px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--line)}h3{font-size:16px;margin:26px 0 6px}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}code{background:var(--panel);border:1px solid var(--line2);border-radius:3px;padding:0 4px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px 14px;overflow-x:auto;line-height:1.55}
+.w{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid var(--line2);padding:5px 10px;text-align:left;vertical-align:top}th{background:var(--th);white-space:nowrap}
+.note{background:var(--info);border:1px solid var(--infol);border-radius:4px;padding:8px 14px;margin:14px 0}
+h3 code{font-size:14px}
+@media(max-width:760px){body{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px 16px 60px}}
+</style>
+</head>
+<body>
+<nav aria-label="Contents">
+<a class="top" href="index.html">← Back to MyIdxDB Admin</a>
+<a href="help.html" lang="zh-Hant">中文</a>
+<b>Manual</b><a href="#start">Getting started</a><a href="#origin">Which databases are visible</a><a href="#tour">Interface tour</a><a href="#playground">SQL Playground</a><a href="#edit">Editing data</a><a href="#io">Export and import</a><a href="#loose">Tables without a schema</a><a href="#trouble">Troubleshooting</a>
+<b>API</b><a href="#load">Loading the library</a><a href="#quick">Quick example</a><a href="#api">IDBSQL</a><a href="#conn">Connection</a><a href="#params">Parameter binding</a><a href="#errors">Error handling</a>
+<b>SQL reference</b><a href="#stmts">Supported statements</a><a href="#types">Column types</a><a href="#fns">Operators and functions</a><a href="#virtual">_key and _value</a><a href="#index">Indexes and performance</a><a href="#diff">Differences from MySQL</a>
+</nav>
+<main>
+<h1>MyIdxDB Admin Manual and API</h1>
+<p>This tool has two parts: <code>idb-sql.js</code> lets you read and write IndexedDB with MySQL syntax, and <code>index.html</code> is an admin interface built on it. Neither needs a server program or any other package.</p>
+
+<h2 id="start">Getting started</h2>
+<ol>
+<li>Put <code>index.html</code>, <code>idb-sql.min.js</code>, <code>help.html</code>, and <code>help.en.html</code> in the same folder.</li>
+<li>Open <code>index.html</code> in a browser.</li>
+<li>Click "Create sample database demo_shop" to get data to experiment with, or create your own database.</li>
+</ol>
+
+<h2 id="origin">Which databases are visible</h2>
+<p>Browsers only let a page access IndexedDB databases of the <strong>same origin</strong> (same protocol, domain, and port). As a result:</p>
+<ul>
+<li>To inspect the data of <code>http://localhost:3000</code>, MyIdxDB Admin must also be opened from <code>http://localhost:3000</code>, for example by putting the files in that project's static folder.</li>
+<li>When you open the file by double-clicking it (<code>file://</code>), you see the databases of the local-file origin, not those of any website.</li>
+<li>Different browsers, user profiles, and private windows each have their own separate data.</li>
+</ul>
+<div class="note">MyIdxDB Admin can read, write, and delete all data of its origin, and it has no login. Do not deploy it to a public path of a production site.</div>
+
+<h2 id="tour">Interface tour</h2>
+<div class="w"><table><thead><tr><th>Level</th><th>Tab</th><th>Purpose</th></tr></thead><tbody>
+<tr><td rowspan="2">Server</td><td>Databases</td><td>List, create, and delete databases</td></tr><tr><td>SQL</td><td>Run queries that need no particular database, such as <code>SHOW DATABASES</code></td></tr>
+<tr><td rowspan="4">Database</td><td>Structure</td><td>List tables and row counts; create tables</td></tr><tr><td>SQL</td><td>Run queries on this database</td></tr><tr><td>Export / Import</td><td>Back up and restore multiple tables</td></tr><tr><td>Operations</td><td>Delete the database</td></tr>
+<tr><td rowspan="7">Table</td><td>Browse</td><td>View rows page by page; click a column name to sort; filter with the WHERE bar</td></tr><tr><td>Structure</td><td>Columns, indexes, and the CREATE statement; add or delete columns and indexes</td></tr><tr><td>SQL</td><td>Insert SELECT, INSERT, UPDATE, and DELETE templates with one click; double-click a column name on the right to insert it</td></tr><tr><td>Search</td><td>Fill in conditions per column to build a WHERE clause</td></tr><tr><td>Add</td><td>Add a row with a form</td></tr><tr><td>Export / Import</td><td>Export one table as SQL, JSON, or CSV; import JSON or SQL</td></tr><tr><td>Operations</td><td>Rename, empty, or delete the table</td></tr>
+</tbody></table></div>
+<p>In the SQL tab, press <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> to run. Separate statements with semicolons. Execution stops at the first error, and statements before it have already taken effect. The last 30 queries are kept in "Query history", and each result shows at most 1,000 rows.</p>
+
+<p>The menu on the left switches between Chinese and English; the browser remembers your choice. Below it are the IndexedDB storage used and the quota. These are estimates provided by the browser, and usage may take a while to go down after you delete data. Firefox and Safari only report the total for the whole origin.</p>
+
+<h2 id="playground">SQL Playground</h2>
+<p>Use the "SQL Playground" button at the top right to open or close the panel on the right, and drag its left edge to resize it. Each tab is a <code>.sql</code> file:</p>
+<ul>
+<li>You can add, rename, and delete files, open <code>.sql</code> files from your computer, and download them. An opened file is a copy; the original is not changed.</li>
+<li>Contents are saved automatically to the <code>__myidxdb_admin__</code> database in IndexedDB. The interface does not list it, but clearing site data deletes it too, so download anything important.</li>
+<li>Each file remembers which database it uses. Every run uses a new connection, so <code>SET</code> settings do not carry over to the next run.</li>
+<li>Do not edit the same file in two browser tabs at once; the later save overwrites the earlier one.</li>
+</ul>
+<h3>Editor keys</h3>
+<div class="w"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>
+<tr><td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></td><td>Run. If text is selected, only the selection runs</td></tr>
+<tr><td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Enter</kbd></td><td>Run the block at the cursor; the bar on the left marks which one it is</td></tr>
+<tr><td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>/</kbd></td><td>Add or remove <code>--</code> comments on the current line or all selected lines</td></tr>
+<tr><td><kbd>Ctrl</kbd> + <kbd>Space</kbd></td><td>Open suggestions manually; they appear automatically as you type or after <code>alias.</code></td></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd>, <kbd>Tab</kbd> / <kbd>Enter</kbd>, <kbd>Esc</kbd></td><td>Choose, insert, and close suggestions</td></tr>
+</tbody></table></div>
+<p>Blocks are separated by semicolons. When the mouse is over a block, a ▶ button appears on its right; click it to run only that block. After you select text with the mouse, a "Run selection" button appears next to it and runs only what you selected.</p>
+<p>All of this also works in the "SQL" tab.</p>
+
+<h2 id="edit">Editing data</h2>
+<ul>
+<li><strong>Single cell</strong>: double-click it (or move to it with <kbd>Tab</kbd> and press <kbd>Enter</kbd>) to start editing. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a line break, and <kbd>Esc</kbd> cancels.</li>
+<li><strong>Whole row</strong>: click "Edit". To store NULL, tick "Null"; leaving the field blank stores an empty string.</li>
+<li><strong>Copy</strong>: add a row based on an existing one. An auto-numbered primary key is left empty.</li>
+<li><strong>Bulk delete</strong>: tick several rows, then click Delete next to "With selected:".</li>
+</ul>
+<p>Binary values (Blob, ArrayBuffer) only show their size and cannot be edited in the interface.</p>
+
+<h2 id="io">Export and import</h2>
+<div class="w"><table><thead><tr><th>Format</th><th>Export</th><th>Import</th><th>Notes</th></tr></thead><tbody>
+<tr><td>SQL</td><td>Database, table</td><td>Yes</td><td>Contains CREATE statements and data. Importing fails if a table already exists, so delete or rename it first. If there are foreign keys, the file turns off foreign key checks during the import.</td></tr>
+<tr><td>JSON</td><td>Database, table</td><td>Yes</td><td>A table is an array of objects; a database is <code>{"table": [...]}</code>. The tables must exist before importing. Foreign keys are not checked when importing a whole database.</td></tr>
+<tr><td>CSV</td><td>Table</td><td>No</td><td>UTF-8 with BOM; opens directly in Excel.</td></tr>
+</tbody></table></div>
+<p>Binary values cannot be exported; they become NULL and you are notified. When a table without a schema is exported as SQL, the inferred column types are included, so after import it becomes a table with column definitions and date objects become strings.</p>
+
+<h2 id="loose">Tables without a schema</h2>
+<p>IndexedDB itself has no concept of columns. For tables created with <code>CREATE TABLE</code>, the column definitions are stored separately in <code>__idbsql_schema__</code> in the same database (hidden in the interface) and are used to check writes. Object stores created by other programs have no such definitions, and the interface marks them "No schema":</p>
+<ul>
+<li>Columns are inferred from the first 200 rows and are for display only. Types are not checked on write, and you can write new columns.</li>
+<li>Querying a column that does not exist returns NULL rather than an error.</li>
+<li>You can access nested fields with the form <code>address.city</code>, and <code>UPDATE</code> them too.</li>
+<li>Editing keeps the original type: numbers stay numbers, and Dates stay Dates.</li>
+</ul>
+<div class="note">Tables with column definitions store NULL as "the property is absent". Reading them directly with the native IndexedDB API gives <code>undefined</code>. Writing to these tables with the native API skips type checks.</div>
+
+<h2 id="trouble">Troubleshooting</h2>
+<div class="w"><table><thead><tr><th>Problem</th><th>Cause and solution</th></tr></thead><tbody>
+<tr><td>Your site's databases are not listed</td><td>The origin is different; see <a href="#origin">Which databases are visible</a>.</td></tr>
+<tr><td><code>ER_LOCK_WAIT_TIMEOUT</code></td><td>Another tab has the same database open and does not handle the <code>versionchange</code> event. Changing the structure needs exclusive access, so close that tab and try again.</td></tr>
+<tr><td>Your application throws <code>VersionError</code></td><td>Changing the structure in MyIdxDB Admin increases the IndexedDB version number by 1. If your program opens the database with a fixed version number, raise it, or avoid changing the structure in MyIdxDB Admin. Reading and writing data does not affect the version number.</td></tr>
+</tbody></table></div>
+
+<h2 id="load">Loading the library</h2>
+<p>There are two ways to load it. The API is identical, so pick one.</p>
+<div class="w"><table><thead><tr><th>Method</th><th>File</th><th>Notes</th></tr></thead><tbody>
+<tr><td>Plain <code>&lt;script&gt;</code></td><td><code>idb-sql.min.js</code> or <code>idb-sql.js</code></td><td>Provides the global object <code>IDBSQL</code>; works from <code>file://</code>.</td></tr>
+<tr><td>ES module</td><td><code>idb-sql.min.mjs</code></td><td>Loaded with <code>import</code>; creates no global object.</td></tr>
+</tbody></table></div>
+<h3>Plain <code>&lt;script&gt;</code></h3>
+<pre>&lt;script src="idb-sql.min.js"&gt;&lt;/script&gt;</pre>
+<h3>ES module</h3>
+<pre>&lt;script type="module"&gt;
+  import IDBSQL from './idb-sql.min.mjs';
+
+  const conn = await IDBSQL.createConnection('shop');
+&lt;/script&gt;</pre>
+<p>You can also import only what you need. The named exports are <code>createConnection</code>, <code>setLanguage</code>, <code>escape</code>, <code>escapeId</code>, <code>parse</code>, and <code>SQLError</code>:</p>
+<pre>import { createConnection, SQLError } from './idb-sql.min.mjs';</pre>
+<div class="note">Browsers usually do not allow loading ES modules from <code>file://</code>, so open the page through an HTTP server. The server must also serve <code>.mjs</code> files with the JavaScript MIME type (<code>text/javascript</code>), or the browser will refuse to run them.</div>
+
+<h2 id="quick">Quick example</h2>
+<p>Usage follows <code>mysql2/promise</code> for Node.js. The examples below all use the <code>IDBSQL</code> object and work with either loading method (with the ES module, use the default import).</p>
+<pre data-js>const conn = await IDBSQL.createConnection({
+  database: 'shop',
+  createDatabaseIfNotExist: true,
+});
+
+await conn.query(`
+  CREATE TABLE IF NOT EXISTS users (
+    id         INT PRIMARY KEY AUTO_INCREMENT,
+    email      VARCHAR(100) UNIQUE,
+    name       VARCHAR(50) NOT NULL,
+    age        INT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX (age)
+  )`);
+
+// Insert
+const [result] = await conn.query(
+  'INSERT INTO users (email, name, age) VALUES (?, ?, ?)',
+  ['amy@example.com', 'Amy', 30]);
+console.log(result.insertId);          // 1
+
+// Query
+const [rows] = await conn.query('SELECT * FROM users WHERE age &gt;= ?', [18]);
+
+// Update and delete
+await conn.query('UPDATE users SET age = age + 1 WHERE id = ?', [1]);
+await conn.query('DELETE FROM users WHERE id = ?', [1]);
+
+await conn.end();</pre>
+
+<h2 id="api">IDBSQL</h2>
+<h3><code>IDBSQL.createConnection(options)</code> → <code>Promise&lt;Connection&gt;</code></h3>
+<p><code>options</code> is either a database name string or the object below. If omitted, no database is selected; run <code>USE</code> later.</p>
+<div class="w"><table><thead><tr><th>Option</th><th>Type</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>database</code></td><td>string</td><td>Database name. Throws <code>ER_BAD_DB_ERROR</code> if it does not exist.</td></tr>
+<tr><td><code>createDatabaseIfNotExist</code></td><td>boolean</td><td>Create the database if it does not exist. Defaults to <code>false</code>.</td></tr></tbody></table></div>
+<h3><code>IDBSQL.escape(value)</code> → <code>string</code></h3>
+<p>Converts a value to an SQL literal; for example, <code>IDBSQL.escape("it's")</code> gives <code>'it''s'</code>. Prefer <a href="#params">parameter binding</a> in general.</p>
+<h3><code>IDBSQL.escapeId(name)</code> → <code>string</code></h3>
+<p>Wraps a table or column name in backticks. A <code>?</code> parameter can only stand for a value, so use this when a name has to be built dynamically.</p>
+<h3><code>IDBSQL.parse(sql, params?)</code> → <code>object[]</code></h3>
+<p>Parses without running and returns the syntax tree; useful for checking syntax. The tree format is an internal detail and may change.</p>
+<h3><code>IDBSQL.setLanguage(lang)</code></h3>
+<p>Sets the language of error messages: <code>'zh'</code> (Chinese, the default) or <code>'en'</code>. Applies to all connections; the <code>code</code> of an error is not affected.</p>
+<h3><code>IDBSQL.functions</code>, <code>IDBSQL.types</code></h3>
+<p>The supported function names and column types (arrays of strings), useful for building editor suggestions.</p>
+<h3><code>IDBSQL.SQLError</code></h3>
+<p>The class of all SQL errors; see <a href="#errors">Error handling</a>.</p>
+
+<h2 id="conn">Connection</h2>
+<h3><code>conn.query(sql, params?)</code> → <code>Promise&lt;[rows, fields]&gt;</code></h3>
+<p>Runs one statement; <code>conn.execute()</code> is identical. Throws an error if there are several statements.</p>
+<ul>
+<li>Queries (SELECT, SHOW, DESCRIBE, EXPLAIN): <code>rows</code> is an array of objects and <code>fields</code> is <code>[{ name }]</code>.</li>
+<li>Other statements: the first item is the result object below and the second is <code>undefined</code>.</li>
+</ul>
+<div class="w"><table><thead><tr><th>Property</th><th>Description</th></tr></thead><tbody>
+<tr><td><code>affectedRows</code></td><td>Number of rows affected. For UPDATE, the number of matching rows. With <code>ON DUPLICATE KEY UPDATE</code>, each updated row counts as 2, or 0 if its values did not change.</td></tr>
+<tr><td><code>changedRows</code></td><td>Number of rows an UPDATE actually changed.</td></tr>
+<tr><td><code>insertId</code></td><td>The first primary key generated by auto-numbering, or 0 if there is none.</td></tr>
+<tr><td><code>warningStatus</code></td><td>Number of rows skipped by <code>INSERT IGNORE</code>.</td></tr></tbody></table></div>
+<h3><code>conn.run(sql, params?)</code> → <code>Promise&lt;Result[]&gt;</code></h3>
+<p>Runs several statements separated by semicolons, in order, with one result per statement:</p>
+<pre>{ sql, type, ms, fields, rows, matrix }   // queries
+{ sql, type, ms, result }                 // others</pre>
+<p><code>matrix</code> is a two-dimensional array. When a JOIN result has columns with the same name, the <code>rows</code> objects keep only the last one, while <code>matrix</code> keeps them all.</p>
+<h3><code>conn.describe(table)</code> → <code>Promise&lt;object&gt;</code></h3>
+<p>Returns <code>{ name, managed, keyPath, auto, columns, indexes, foreignKeys, checks }</code>. If <code>managed</code> is <code>false</code>, the table has no schema.</p>
+<h3><code>conn.database</code></h3><p>The current database name, or <code>null</code> if none is selected. Switch with <code>USE</code>; do not assign it directly.</p>
+<h3><code>conn.end()</code> → <code>Promise&lt;void&gt;</code></h3>
+<p>Closes the connection once running statements finish. Statements on one connection are queued and run in order, so concurrent calls are safe.</p>
+
+<h2 id="params">Parameter binding</h2>
+<p>Always pass values with <code>?</code>; do not concatenate strings yourself.</p>
+<pre data-js>const conn = await IDBSQL.createConnection('shop');
+
+// Object: column names and values
+await conn.query('INSERT INTO users SET ?', [{ name: 'Bob', age: 25 }]);
+
+// Array of objects: bulk insert in one transaction; fast, and all or nothing
+await conn.query('INSERT INTO users SET ?', [[
+  { name: 'Cat', age: 40 },
+  { name: 'Dan', age: 17 },
+]]);
+
+// IN: arrays are expanded automatically
+const [rows] = await conn.query('SELECT name FROM users WHERE age IN (?)', [[25, 40]]);
+
+// Dates and objects can be passed directly
+await conn.query('UPDATE users SET created_at = ? WHERE name = ?', [new Date(), 'Bob']);
+await conn.end();</pre>
+
+<h2 id="errors">Error handling</h2>
+<pre data-js>const conn = await IDBSQL.createConnection('shop');
+try {
+  await conn.query("INSERT INTO users (name, age) VALUES ('Eve', 'abc')");
+} catch (e) {
+  if (e instanceof IDBSQL.SQLError) console.log(e.code, e.message, e.sql);
+}
+await conn.end();</pre>
+<p><code>e.sql</code> is the statement that failed; it is absent for syntax errors. With <code>run()</code>, <code>e.done</code> is the array of completed results.</p>
+<div class="w"><table><thead><tr><th>code</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>ER_PARSE_ERROR</code></td><td>SQL syntax error</td></tr>
+<tr><td><code>ER_NO_DB_ERROR</code>, <code>ER_BAD_DB_ERROR</code></td><td>No database selected; database does not exist</td></tr>
+<tr><td><code>ER_NO_SUCH_TABLE</code>, <code>ER_BAD_FIELD_ERROR</code></td><td>Table does not exist; column does not exist</td></tr>
+<tr><td><code>ER_DUP_ENTRY</code></td><td>Primary key or unique index violated</td></tr>
+<tr><td><code>ER_BAD_NULL_ERROR</code>, <code>ER_NO_DEFAULT_FOR_FIELD</code></td><td>NOT NULL column was given NULL; no value was provided for it</td></tr>
+<tr><td><code>ER_TRUNCATED_WRONG_VALUE_FOR_FIELD</code>, <code>ER_DATA_TOO_LONG</code></td><td>Value does not fit the type; value is too long</td></tr>
+<tr><td><code>ER_NO_REFERENCED_ROW_2</code></td><td>A foreign key has no matching parent row</td></tr>
+<tr><td><code>ER_ROW_IS_REFERENCED_2</code></td><td>The row to delete or update is still referenced by another table</td></tr>
+<tr><td><code>ER_CHECK_CONSTRAINT_VIOLATED</code></td><td>A CHECK constraint is violated</td></tr>
+<tr><td><code>ER_WARN_DATA_OUT_OF_RANGE</code></td><td>A negative number was written to an UNSIGNED column</td></tr>
+<tr><td><code>ER_NOT_SUPPORTED_YET</code></td><td>Unsupported feature; the message suggests an alternative where there is one</td></tr>
+<tr><td><code>ER_LOCK_WAIT_TIMEOUT</code></td><td>The database is in use by another tab</td></tr>
+<tr><td><code>ER_DISK_FULL</code></td><td>The browser's storage limit has been exceeded</td></tr>
+</tbody></table></div>
+
+<h2 id="stmts">Supported statements</h2>
+<h3>Queries</h3>
+<pre>SELECT [DISTINCT] expression [AS alias], ...
+FROM table [AS alias]
+  [INNER | LEFT | RIGHT | CROSS] JOIN table {ON condition | USING (column, ...)}
+  NATURAL [LEFT | RIGHT] JOIN table
+WHERE ... GROUP BY ... HAVING ... WINDOW ...
+[{UNION | INTERSECT | EXCEPT} [ALL] SELECT ...]
+ORDER BY ... [ASC | DESC]
+LIMIT n [OFFSET m]</pre>
+<pre data-sql>SELECT name, age FROM users WHERE age BETWEEN 18 AND 60 ORDER BY age DESC LIMIT 10;
+SELECT age, COUNT(*) AS n FROM users GROUP BY age HAVING n &gt;= 1;
+SELECT name FROM users WHERE age = (SELECT MAX(age) FROM users);
+EXPLAIN SELECT * FROM users WHERE age &gt; 20;</pre>
+<p><code>FROM</code> accepts subqueries (an alias is required), and subqueries can refer to columns of the outer query:</p>
+<pre data-sql>SELECT t.age, t.n FROM (SELECT age, COUNT(*) AS n FROM users GROUP BY age) t WHERE t.n &gt;= 1;
+SELECT name FROM users u WHERE NOT EXISTS (SELECT 1 FROM users x WHERE x.age &gt; u.age);
+SELECT name FROM users WHERE age &lt; 30 UNION SELECT name FROM users WHERE age &gt; 60 ORDER BY name;</pre>
+<h3>WITH and window functions</h3>
+<pre data-sql>WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i &lt; 5) SELECT i FROM n;
+SELECT name, age, RANK() OVER (ORDER BY age DESC) AS r, SUM(age) OVER (ORDER BY id) AS running FROM users;</pre>
+<ul>
+<li>Recursive CTEs can go up to 1000 levels; beyond that, <code>ER_CTE_MAX_RECURSION_DEPTH</code> is thrown.</li>
+<li>Window functions can only be used in the SELECT list and ORDER BY. To filter by their result, put the query in a FROM subquery.</li>
+<li>Window frames support <code>ROWS</code>; <code>RANGE</code> only accepts <code>UNBOUNDED</code> and <code>CURRENT ROW</code>.</li>
+</ul>
+<h3>Writes</h3>
+<pre data-sql>INSERT INTO users (id, name) VALUES (100, 'Zoe'), (101, 'Yan');
+INSERT IGNORE INTO users (id, name) VALUES (100, 'Zoe');
+INSERT INTO users (id, name) VALUES (100, 'Zoe') ON DUPLICATE KEY UPDATE name = VALUES(name);
+REPLACE INTO users (id, name) VALUES (101, 'Yan2');
+UPDATE users SET age = 20 WHERE id = 100;
+DELETE FROM users WHERE id &gt;= 100 ORDER BY id LIMIT 5;</pre>
+<p><code>INSERT ... SELECT</code> and <code>TRUNCATE TABLE</code> are also supported.</p>
+<h3>Structure</h3>
+<pre data-sql>CREATE TABLE posts (
+  id INT AUTO_INCREMENT,
+  user_id INT NOT NULL,
+  title VARCHAR(200) NOT NULL DEFAULT '',
+  meta JSON,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_title (title),
+  KEY (user_id)
+);
+ALTER TABLE posts ADD COLUMN views INT NOT NULL DEFAULT 0, DROP INDEX uq_title;
+ALTER TABLE posts DROP COLUMN views;
+ALTER TABLE posts MODIFY title VARCHAR(300) NOT NULL AFTER id;
+ALTER TABLE posts CHANGE meta extra JSON;
+ALTER TABLE posts RENAME COLUMN extra TO meta;
+CREATE INDEX idx_user_title ON posts (user_id, title);
+DROP INDEX idx_user_title ON posts;
+ALTER TABLE posts RENAME TO articles;
+SHOW TABLES;
+DESCRIBE articles;
+SHOW INDEX FROM articles;
+SHOW CREATE TABLE articles;
+DROP TABLE IF EXISTS articles;</pre>
+<p><code>MODIFY</code> and <code>CHANGE</code> replace the whole column definition and convert existing data; if any row cannot be converted, the entire change is cancelled. To keep <code>AUTO_INCREMENT</code> on a primary key column, you must state it again. Modifying a primary key column rebuilds the whole table, which is slower with a lot of data.</p>
+<h3 id="fk">Foreign keys and CHECK</h3>
+<pre data-sql>CREATE TABLE teams (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(50) NOT NULL);
+CREATE TABLE members (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  team_id INT,
+  score INT CHECK (score &gt;= 0),
+  CONSTRAINT fk_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+ALTER TABLE members DROP FOREIGN KEY fk_team;
+ALTER TABLE members ADD CONSTRAINT fk_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE SET NULL;
+DROP TABLE members, teams;</pre>
+<ul>
+<li>Available actions: <code>RESTRICT</code>, <code>NO ACTION</code> (the default), <code>CASCADE</code>, and <code>SET NULL</code>. Cascading actions run in the same transaction as the original statement, so everything is rolled back on failure.</li>
+<li>The referenced columns must be the primary key or a UNIQUE index, and the types on both sides must be compatible. If the child columns have no index, one is created automatically.</li>
+<li>If any column of the foreign key is NULL, it is not checked.</li>
+<li><code>RESTRICT</code> is checked at the end of the statement, which is more lenient than InnoDB's row-by-row checks: a write that violates the constraint partway but satisfies it by the end of the same statement succeeds.</li>
+<li><code>SET FOREIGN_KEY_CHECKS = 0</code> turns off checks and cascading actions for this connection. Turning them back on does not recheck existing data.</li>
+<li>Checks only apply to writes made through <code>idb-sql</code>; writes with the native IndexedDB API are not protected. Tables without column definitions cannot use foreign keys or CHECK.</li>
+</ul>
+<p>Database level: <code>CREATE DATABASE</code>, <code>DROP DATABASE</code>, <code>USE</code>, <code>SHOW DATABASES</code>.</p>
+
+<h2 id="types">Column types</h2>
+<div class="w"><table><thead><tr><th>Type</th><th>Stored as</th><th>Notes</th></tr></thead><tbody>
+<tr><td>TINYINT, INT, BIGINT, BOOLEAN, etc.</td><td>number</td><td>Decimals are rounded. Ranges are not checked, except that <code>UNSIGNED</code> cannot be negative. Precision is lost beyond 2<sup>53</sup>; use VARCHAR instead.</td></tr>
+<tr><td>DECIMAL, FLOAT, DOUBLE</td><td>number</td><td>DECIMAL is rounded to its number of decimal places, but arithmetic is still floating point.</td></tr>
+<tr><td>CHAR, VARCHAR, TEXT, ENUM</td><td>string</td><td>CHAR and VARCHAR lengths and ENUM options are checked.</td></tr>
+<tr><td>DATE, DATETIME, TIMESTAMP, TIME</td><td>string</td><td>Formatted like <code>2026-12-22 10:30:00</code>, in the local time zone.</td></tr>
+<tr><td>JSON</td><td>objects, arrays, etc.</td><td>Write a JSON string or an object; reads return an object. Cannot be indexed.</td></tr>
+<tr><td>BLOB</td><td>as is</td><td>Pass a Blob or ArrayBuffer as a parameter. Cannot be indexed.</td></tr>
+</tbody></table></div>
+
+<h2 id="fns">Operators and functions</h2>
+<div class="w"><table><tbody>
+<tr><th>Operators</th><td><code>= != &lt;&gt; &lt; &lt;= &gt; &gt;= &lt;=&gt; + - * / % DIV MOD AND OR XOR NOT IN LIKE REGEXP BETWEEN IS NULL CASE EXISTS -&gt; -&gt;&gt;</code></td></tr>
+<tr><th>Aggregate</th><td><code>COUNT SUM AVG MIN MAX GROUP_CONCAT</code>, optionally with <code>DISTINCT</code></td></tr>
+<tr><th>Window</th><td><code>ROW_NUMBER RANK DENSE_RANK PERCENT_RANK CUME_DIST NTILE LAG LEAD FIRST_VALUE LAST_VALUE NTH_VALUE</code>, plus the aggregate functions other than <code>GROUP_CONCAT</code></td></tr>
+<tr><th>String</th><td><code>CONCAT CONCAT_WS LOWER UPPER LENGTH CHAR_LENGTH SUBSTRING LEFT RIGHT TRIM LTRIM RTRIM REPLACE REVERSE REPEAT INSTR LOCATE LPAD RPAD</code></td></tr>
+<tr><th>Numeric</th><td><code>ABS SIGN ROUND FLOOR CEIL TRUNCATE MOD POW SQRT RAND GREATEST LEAST</code></td></tr>
+<tr><th>Date</th><td><code>NOW CURDATE CURTIME DATE TIME YEAR MONTH DAY DAYOFWEEK HOUR MINUTE SECOND DATEDIFF DATE_ADD DATE_SUB DATE_FORMAT UNIX_TIMESTAMP FROM_UNIXTIME</code>, and <code>date + INTERVAL 1 DAY</code></td></tr>
+<tr><th>Conditional, JSON, other</th><td><code>IF IFNULL NULLIF COALESCE ISNULL CAST CONVERT JSON_EXTRACT JSON_UNQUOTE JSON_LENGTH UUID DATABASE VERSION</code></td></tr>
+</tbody></table></div>
+
+<h2 id="virtual"><code>_key</code> and <code>_value</code></h2>
+<ul>
+<li><code>_key</code>: available in every table; it is the row's IndexedDB primary key. Tables without a primary key column rely on it to locate rows. Comparisons are strict about types: <code>_key = 1</code> does not match the string key <code>'1'</code>.</li>
+<li><code>_value</code>: when a record is not an object (such as a key-value table that stores strings or numbers directly), use this to read and write its content.</li>
+</ul>
+<pre>UPDATE keyvaluepairs SET _value = 'dark' WHERE _key = 'theme';
+INSERT INTO keyvaluepairs (_key, _value) VALUES ('lang', 'zh-TW');</pre>
+
+<h2 id="index">Indexes and performance</h2>
+<ul>
+<li>Conditions in WHERE joined by AND, such as <code>=</code>, <code>IN</code>, <code>BETWEEN</code>, <code>&lt;</code>, and <code>&gt;</code>, automatically use the primary key or an index. Only one index per table is used at a time; the remaining conditions filter row by row.</li>
+<li>A correlated subquery with a condition of the form <code>inner column = outer column</code> uses a hash lookup; otherwise the inner table is scanned once for every outer row.</li>
+<li>Conditions with OR or LIKE, or that apply a function to a column, scan the whole table.</li>
+<li>Equality conditions in JOIN use a hash join and need no index.</li>
+<li>Except for a single-table <code>LIMIT</code> (in primary key order) and <code>COUNT(*)</code>, queries load the matching rows into memory. For very large tables, add conditions that can use an index.</li>
+<li>For bulk inserts, combine rows into one INSERT or use an array of objects; inserting one at a time is much slower.</li>
+<li>Check with <code>EXPLAIN</code>: a <code>type</code> of <code>ALL</code> is a full table scan, while <code>const</code>, <code>ref</code>, and <code>range</code> use the index shown in the <code>key</code> column.</li>
+</ul>
+
+<h2 id="diff">Differences from MySQL</h2>
+<div class="w"><table><thead><tr><th>Item</th><th>Behavior of this tool</th></tr></thead><tbody>
+<tr><td>Transactions</td><td>Each statement is one atomic transaction and is fully rolled back on failure. <code>BEGIN</code> / <code>COMMIT</code> are not supported because idle IndexedDB transactions commit automatically.</td></tr>
+<tr><td>String comparison</td><td><code>=</code> and sorting are case-sensitive; <code>LIKE</code> and <code>REGEXP</code> are not, unless you add <code>BINARY</code>, as in <code>name LIKE BINARY 'A%'</code>.</td></tr>
+<tr><td>Strings and numbers</td><td><code>'5' = 5</code> is true, but <code>'abc' = 0</code> is false (it is true in MySQL).</td></tr>
+<tr><td>Subqueries</td><td>Allowed in <code>IN</code>, <code>EXISTS</code>, as a single value, and in FROM. Subqueries in FROM cannot refer to outer columns; <code>ANY</code> / <code>ALL</code> are not supported.</td></tr>
+<tr><td>Primary key</td><td>After a table is created, <code>MODIFY</code> / <code>CHANGE</code> can change the name, type, and AUTO_INCREMENT of a primary key column, but you cannot add or remove a primary key or switch it to other columns.</td></tr>
+<tr><td>Not supported</td><td>Views, triggers, stored procedures, user privileges, cross-database queries, multi-table UPDATE / DELETE</td></tr>
+</tbody></table></div>
+</main>
+</body>
+</html>

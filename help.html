@@ -25,7 +25,8 @@ h3 code{font-size:14px}
 <body>
 <nav aria-label="目錄">
 <a class="top" href="index.html">← 回到 MyIdxDB Admin</a>
-<b>手冊</b><a href="#start">開始使用</a><a href="#origin">看得到哪些資料庫</a><a href="#tour">介面導覽</a><a href="#edit">編輯資料</a><a href="#io">匯出與匯入</a><a href="#loose">無結構描述的表</a><a href="#trouble">疑難排解</a>
+<a href="help.en.html" lang="en">English</a>
+<b>手冊</b><a href="#start">開始使用</a><a href="#origin">看得到哪些資料庫</a><a href="#tour">介面導覽</a><a href="#playground">SQL Playground</a><a href="#edit">編輯資料</a><a href="#io">匯出與匯入</a><a href="#loose">無結構描述的表</a><a href="#trouble">疑難排解</a>
 <b>API</b><a href="#load">載入函式庫</a><a href="#quick">快速範例</a><a href="#api">IDBSQL</a><a href="#conn">Connection</a><a href="#params">參數綁定</a><a href="#errors">錯誤處理</a>
 <b>SQL 參考</b><a href="#stmts">支援的敘述</a><a href="#types">欄位型別</a><a href="#fns">運算子與函式</a><a href="#virtual">_key 與 _value</a><a href="#index">索引與效能</a><a href="#diff">與 MySQL 的差異</a>
 </nav>
@@ -35,7 +36,7 @@ h3 code{font-size:14px}
 
 <h2 id="start">開始使用</h2>
 <ol>
-<li>把 <code>index.html</code>、<code>idb-sql.min.js</code>、<code>help.html</code> 放在同一個資料夾。</li>
+<li>把 <code>index.html</code>、<code>idb-sql.min.js</code>、<code>help.html</code>、<code>help.en.html</code> 放在同一個資料夾。</li>
 <li>用瀏覽器開啟 <code>index.html</code>。</li>
 <li>按「建立範例資料庫 demo_shop」取得可以試玩的資料，或自行建立資料庫。</li>
 </ol>
@@ -56,6 +57,27 @@ h3 code{font-size:14px}
 <tr><td rowspan="7">資料表</td><td>瀏覽</td><td>分頁檢視；點欄位名稱排序；用 WHERE 列篩選</td></tr><tr><td>結構</td><td>欄位、索引、建表語法；新增或刪除欄位與索引</td></tr><tr><td>SQL</td><td>可一鍵帶入 SELECT、INSERT、UPDATE、DELETE 範本，雙擊右側欄位名稱可插入</td></tr><tr><td>搜尋</td><td>逐欄填條件，自動組成 WHERE</td></tr><tr><td>新增</td><td>以表單新增一列</td></tr><tr><td>匯出／匯入</td><td>單張資料表的 SQL、JSON、CSV 匯出，以及 JSON、SQL 匯入</td></tr><tr><td>操作</td><td>重新命名、清空、刪除</td></tr>
 </tbody></table></div>
 <p>在 SQL 分頁按 <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> 執行。多個敘述以分號隔開，遇到錯誤就停止，之前的敘述已經生效。最近 30 筆查詢會保留在「歷史查詢」，每個結果最多顯示 1,000 列。</p>
+
+<p>左側的選單可切換中文與英文，選擇會記在瀏覽器裡。下方顯示 IndexedDB 的使用容量與配額，這是瀏覽器提供的估計值，刪除資料後可能過一段時間才會下降。Firefox 與 Safari 只提供整個來源的總用量。</p>
+
+<h2 id="playground">SQL Playground</h2>
+<p>按右上角的「SQL Playground」開關右側面板，拖曳左緣可調整寬度。每個分頁就是一個 <code>.sql</code> 檔：</p>
+<ul>
+<li>可以新增、改名、刪除，也可以開啟電腦上的 <code>.sql</code> 檔或下載。開啟的檔案是複本，不會改到原檔。</li>
+<li>內容會自動存進 IndexedDB 的 <code>__myidxdb_admin__</code> 資料庫。介面不會列出它，但清除網站資料時會一併刪除，重要的內容請下載保存。</li>
+<li>每個檔案各自記住要使用的資料庫。每次執行都使用新的連線，<code>SET</code> 的設定不會延續到下一次。</li>
+<li>同一個檔案不要在兩個瀏覽器分頁同時編輯，後儲存的會覆蓋先儲存的。</li>
+</ul>
+<h3>編輯器操作</h3>
+<div class="w"><table><thead><tr><th>按鍵</th><th>作用</th></tr></thead><tbody>
+<tr><td><kbd>Ctrl</kbd>／<kbd>⌘</kbd> + <kbd>Enter</kbd></td><td>執行。有選取文字時只執行選取的部分</td></tr>
+<tr><td><kbd>Ctrl</kbd>／<kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Enter</kbd></td><td>執行游標所在的區塊，左側的直線標示目前是哪一個</td></tr>
+<tr><td><kbd>Ctrl</kbd>／<kbd>⌘</kbd> + <kbd>/</kbd></td><td>將游標所在行或選取的各行加上或移除 <code>--</code> 註解</td></tr>
+<tr><td><kbd>Ctrl</kbd> + <kbd>Space</kbd></td><td>手動開啟提示；輸入文字或 <code>別名.</code> 時會自動出現</td></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd>、<kbd>Tab</kbd>／<kbd>Enter</kbd>、<kbd>Esc</kbd></td><td>選擇、插入、關閉提示</td></tr>
+</tbody></table></div>
+<p>區塊以分號分隔。滑鼠移到某個區塊時，右側會出現 ▶，按下即可只執行該區塊。用滑鼠圈選一段文字後，旁邊會出現「執行選取」，可只執行圈選的內容。</p>
+<p>這些功能在「SQL」分頁也能使用。</p>
 
 <h2 id="edit">編輯資料</h2>
 <ul>
@@ -105,7 +127,7 @@ h3 code{font-size:14px}
 
   const conn = await IDBSQL.createConnection('shop');
 &lt;/script&gt;</pre>
-<p>也可以只匯入需要的項目，具名匯出有 <code>createConnection</code>、<code>escape</code>、<code>escapeId</code>、<code>parse</code>、<code>SQLError</code>：</p>
+<p>也可以只匯入需要的項目，具名匯出有 <code>createConnection</code>、<code>setLanguage</code>、<code>escape</code>、<code>escapeId</code>、<code>parse</code>、<code>SQLError</code>：</p>
 <pre>import { createConnection, SQLError } from './idb-sql.min.mjs';</pre>
 <div class="note">瀏覽器通常不允許從 <code>file://</code> 載入 ES module，請透過 HTTP 伺服器開啟網頁。伺服器也必須以 JavaScript 的 MIME 類型（<code>text/javascript</code>）提供 <code>.mjs</code> 檔案，否則瀏覽器會拒絕執行。</div>
 
@@ -153,6 +175,10 @@ await conn.end();</pre>
 <p>把資料表或欄位名稱加上反引號。參數 <code>?</code> 只能代表值，名稱需要動態組合時用這個。</p>
 <h3><code>IDBSQL.parse(sql, params?)</code> → <code>object[]</code></h3>
 <p>只解析不執行，回傳語法樹，可用來檢查語法。語法樹格式屬於內部實作，可能變動。</p>
+<h3><code>IDBSQL.setLanguage(lang)</code></h3>
+<p>設定錯誤訊息的語言：<code>'zh'</code>（預設）或 <code>'en'</code>。對所有連線生效；錯誤的 <code>code</code> 不受影響。</p>
+<h3><code>IDBSQL.functions</code>、<code>IDBSQL.types</code></h3>
+<p>支援的函式名稱與欄位型別（字串陣列），可用來製作編輯器提示。</p>
 <h3><code>IDBSQL.SQLError</code></h3>
 <p>所有 SQL 錯誤的類別，見<a href="#errors">錯誤處理</a>。</p>
 

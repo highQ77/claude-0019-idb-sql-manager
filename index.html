@@ -15,7 +15,7 @@ a:hover,.lk:hover{text-decoration:underline}.dg{color:var(--red)}
 code,pre,textarea,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 nav{background:var(--nav);border-right:1px solid var(--line);overflow:auto;padding:10px}
 nav h1{font-size:17px;margin:0;text-align:center;letter-spacing:.2px}nav h1 a{color:var(--link)}nav h1 b{color:#d9822b}
-.ico{display:flex;justify-content:center;gap:14px;margin:6px 0 10px}
+.ico{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 14px;margin:6px 0 10px;white-space:nowrap}.ico select{padding:2px 4px}
 nav input{width:100%;margin-bottom:8px}
 nav ul{list-style:none;margin:0;padding:0}nav ul ul{margin-left:8px;padding-left:10px;border-left:1px solid var(--line)}
 nav li>div{display:flex;gap:4px;align-items:center;padding:2px 4px;border-radius:3px}
@@ -49,19 +49,275 @@ td.act{white-space:nowrap}td.act>*{margin-right:8px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .two{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:12px}.two select{width:100%;height:100%;min-height:170px}
 @media(max-width:760px){body{display:block;height:auto}nav{border-right:0;border-bottom:1px solid var(--line);max-height:35vh}main{height:auto}.two{grid-template-columns:minmax(0,1fr)}}
+.crumb{display:flex;align-items:center;gap:10px}.crumb>span{flex:1;min-width:0}.crumb button{color:#fff;border:1px solid #ffffff80;border-radius:3px;padding:1px 10px;white-space:nowrap}
+.crumb button[aria-expanded=true]{background:#ffffff2e}
+#use{font-size:12px;margin:0 0 10px;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}#use meter{width:100%;height:10px;display:block;margin:2px 0}
+/* SQL 編輯器：上層是透明文字的 textarea，下層的 pre 顯示顏色，兩者排版必須相同 */
+:root{--sk:#0a4fae;--ss:#1a6b2f;--sn:#9a4300;--sf:#7038b0;--sc:#6b7178}
+@media(prefers-color-scheme:dark){:root{--sk:#7fb8f5;--ss:#8fd694;--sn:#f0ab6c;--sf:#cda9f5;--sc:#99a1a9}}
+.k{color:var(--sk);font-weight:600}.s{color:var(--ss)}.m{color:var(--sn)}.f{color:var(--sf)}.x{color:var(--sc);font-style:italic}
+.sqe{overflow:auto;resize:vertical;min-height:60px;border:1px solid var(--line);border-radius:3px;background:var(--inp)}
+.sqe:focus-within{outline:2px solid var(--link);outline-offset:1px}
+.sqe>div{display:grid;min-height:100%;position:relative}
+.sqe i{position:absolute;left:0;right:0;pointer-events:none}.sqe .cur{border-left:3px solid var(--link)}.sqe .hov{background:var(--hov);opacity:.55}
+.sqe pre,.sqe textarea{position:relative}
+.sqe .pick{position:absolute;z-index:2;padding:1px 8px;font-size:12px;white-space:nowrap;background:var(--link);color:var(--bg);border-color:var(--link);box-shadow:0 2px 8px #0004}.sqe .pick:hover{background:var(--link);text-decoration:underline}
+.sqe .go{position:absolute;right:4px;z-index:1;width:24px;height:19px;padding:0;line-height:1;font-size:11px;color:var(--link)}
+.sqe pre,.sqe textarea{grid-area:1/1;margin:0;padding:6px 8px;border:0;font:12px/1.55 ui-monospace,Menlo,Consolas,monospace;letter-spacing:0;tab-size:2;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.sqe pre{pointer-events:none}.sqe .k{font-weight:inherit}.sqe .x{font-style:normal}
+.sqe textarea{width:100%;height:100%;background:none;color:transparent;caret-color:var(--fg);resize:none;overflow:hidden;outline:0}
+.sqe textarea::selection{background:#4a90d959;color:transparent}
+@media(forced-colors:active){.sqe pre{visibility:hidden}}
+#ac{position:fixed;z-index:20;margin:0;padding:2px;list-style:none;max-height:220px;min-width:200px;max-width:min(420px,95vw);overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:4px;box-shadow:0 4px 14px #0004;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace}
+#ac li{display:flex;gap:14px;justify-content:space-between;padding:1px 8px;border-radius:3px;cursor:pointer;white-space:nowrap}#ac li span{color:var(--mut)}
+#ac li[aria-selected=true]{background:var(--link);color:var(--bg)}#ac li[aria-selected=true] span{color:inherit}
+/* Playground 面板 */
+[hidden]{display:none!important}
+body.pgo{grid-template-columns:240px minmax(0,1fr) var(--pgw,460px)}
+#pg{position:relative;height:100vh;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--bg);min-width:0}
+#pg header{display:flex;gap:10px;align-items:center;background:var(--crumb);color:#fff;padding:6px 12px}#pg header b{flex:1}#pg header button,#pg header label{color:#fff}
+#pgr{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none;z-index:4}#pgr:hover,#pgr:focus-visible{background:var(--link);opacity:.5}
+#pgt{display:flex;overflow-x:auto;background:var(--tab);border-bottom:1px solid var(--line);flex:none}
+#pgt>div{display:flex;border-right:1px solid var(--line2);flex:none}#pgt>div:hover{background:var(--hov)}#pgt .on{background:var(--bg)}
+#pgt button{background:none;border:0;color:var(--fg);font:inherit;padding:6px 4px 6px 12px;cursor:pointer;white-space:nowrap}#pgt .on button:first-child{color:var(--link);font-weight:600}#pgt button+button{padding:6px 10px 6px 4px;color:var(--mut)}
+#pgb{flex:1;overflow:auto;padding:10px 12px;min-height:0}#pgb .sqe{height:38vh}#pgb input[name=n]{flex:1;min-width:120px}
+#pgs{margin-left:auto}
+@media(max-width:1100px){body.pgo{grid-template-columns:240px minmax(0,1fr)}#pg{position:fixed;right:0;top:0;bottom:0;width:min(var(--pgw,460px),100vw);z-index:10;box-shadow:-4px 0 18px #0005}}
+@media(max-width:760px){#pg{width:100vw}#pgr{display:none}}
 </style>
 </head>
 <body>
-<nav aria-label="資料庫">
+<nav>
   <h1><a href="#">MyIdxDB <b>Admin</b></a></h1>
-  <div class="ico"><a href="#">首頁</a><button class="lk" id="reload">重新整理</button><a href="help.html" target="_blank">說明</a></div>
-  <input id="nf" type="search" placeholder="篩選資料表" aria-label="篩選資料表">
+  <div class="ico"><a href="#" id="home"></a><button class="lk" id="reload"></button><a href="help.html" target="_blank" id="help"></a><select id="lang" aria-label="語言 / Language"><option value="zh">中文</option><option value="en">English</option></select></div>
+  <div id="use"></div>
+  <input id="nf" type="search">
   <div id="tree"></div>
 </nav>
-<main><div class="crumb" id="crumb"></div><div class="tabs" id="tabs"></div><div id="view"></div></main>
+<main><div class="crumb"><span id="crumb"></span><button class="lk" id="pgo" type="button" aria-expanded="false" aria-controls="pg">SQL Playground</button></div><div class="tabs" id="tabs"></div><div id="view"></div></main>
+<aside id="pg" aria-label="SQL Playground" hidden></aside>
 <script src="idb-sql.min.js"></script>
 <script>
 'use strict';
+/* ── 多語系：以中文原文為鍵，EN 沒有的項目會顯示中文 ── */
+const EN = {
+  '資料庫': 'Databases',
+  '結構': 'Structure',
+  '匯出': 'Export',
+  '匯入': 'Import',
+  '操作': 'Operations',
+  '瀏覽': 'Browse',
+  '搜尋': 'Search',
+  '新增': 'Add',
+  '伺服器：': 'Server: ',
+  '本機檔案 (file://)': 'Local file (file://)',
+  ' » 資料庫：': ' » Database: ',
+  ' » 資料表：': ' » Table: ',
+  '＋ 新增資料庫': '+ New database',
+  '收合': 'Collapse',
+  '展開': 'Expand',
+  '＋ 新增資料表': '+ New table',
+  '請輸入數字': 'Enter a number',
+  '請輸入 true 或 false': 'Enter true or false',
+  '日期格式不正確': 'Invalid date format',
+  'JSON 格式不正確': 'Invalid JSON',
+  '編輯': 'Edit',
+  'SQL 語句分析 (EXPLAIN)': 'Explain SQL (EXPLAIN)',
+  '執行': 'Run',
+  '欄位名稱': 'Column name',
+  '型態': 'Type',
+  '長度或值': 'Length or values',
+  '50 或 \'a\',\'b\'': '50 or \'a\',\'b\'',
+  '預設值': 'Default',
+  '無': 'None',
+  '允許空值': 'Allow NULL',
+  '索引': 'Index',
+  '自動遞增': 'Auto increment',
+  '名稱': 'Name',
+  '長度/值': 'Length/Values',
+  '空值': 'Null',
+  '這裡只看得到「同一個來源」的 IndexedDB。要檢視你的網站，請把 index.html 和 idb-sql.min.js 放到該網站底下（相同的通訊協定、網域與連接埠）再開啟。': 'Only IndexedDB databases of the same origin are visible here. To inspect your own site, put index.html and idb-sql.min.js on that site (same protocol, domain, and port) and open it from there.',
+  '建立新資料庫': 'Create database',
+  '已建立資料庫 {0}。': 'Database {0} created.',
+  '資料庫名稱': 'Database name',
+  '建立': 'Create',
+  '建立範例資料庫 demo_shop': 'Create sample database demo_shop',
+  '動作': 'Actions',
+  '刪除': 'Delete',
+  '總計：{0}': 'Total: {0}',
+  '這個來源還沒有任何資料庫。': 'This origin has no databases yet.',
+  '由其他程式建立，欄位由資料推斷': 'Created by another program; columns are inferred from the data',
+  '無結構描述': 'No schema',
+  '清空': 'Empty',
+  '確定要清空資料表 {0}？所有資料都會刪除。': 'Empty table {0}? All of its data will be deleted.',
+  '已清空 {0}。': 'Table {0} emptied.',
+  '確定要刪除資料表 {0}？': 'Delete table {0}?',
+  '已刪除 {0}。': 'Table {0} deleted.',
+  '（外部鍵 _key）': '(external key _key)',
+  '資料表': 'Table',
+  '資料列數': 'Rows',
+  '主鍵': 'Primary key',
+  '{0} 張資料表': 'Tables: {0}',
+  '資料庫裡沒有資料表。': 'This database has no tables.',
+  '建立新資料表': 'Create table',
+  '請至少填寫一個欄位': 'Fill in at least one column',
+  '已建立資料表 {0}。': 'Table {0} created.',
+  '名稱：': 'Name: ',
+  '新增 1 個欄位': 'Add 1 column',
+  '例如 age > 20 AND name LIKE \'A%\'': 'e.g. age > 20 AND name LIKE \'A%\'',
+  'WHERE 條件': 'WHERE condition',
+  '篩選': 'Filter',
+  '清除': 'Clear',
+  '正在顯示第 {0} - {1} 列（總計 {2} 筆，查詢用了 {3} 秒。）': 'Showing rows {0} - {1} ({2} total, query took {3} seconds.)',
+  '傳回空的查詢結果（即零列資料）。（查詢用了 {0} 秒。）': 'The query returned an empty result (zero rows). (Query took {0} seconds.)',
+  '新增第一筆資料': 'Add the first row',
+  '第一頁': 'First page',
+  '上一頁': 'Previous page',
+  '頁次': 'Page',
+  '下一頁': 'Next page',
+  '最末頁': 'Last page',
+  '資料列數：': 'Rows per page: ',
+  '確定要刪除選取的 {0} 筆資料？': 'Delete the {0} selected row(s)?',
+  '已刪除 {0} 筆資料。': 'Rows deleted: {0}.',
+  '選取第 {0} 列': 'Select row {0}',
+  '複製': 'Copy',
+  '確定要刪除這筆資料？': 'Delete this row?',
+  '已刪除 1 筆資料。': '1 row deleted.',
+  ' 全選': ' Select all',
+  '已選取項目：': 'With selected:',
+  '雙擊儲存格可直接編輯': 'Double-click a cell to edit it',
+  '這張表是由其他程式建立的，沒有欄位定義。以下欄位由前 200 筆資料推斷，寫入時不檢查型別。': 'This table was created by another program and has no column definitions. The columns below are inferred from the first 200 rows; types are not checked on write.',
+  '額外資訊': 'Extra',
+  '唯一': 'Unique',
+  '混合型別': 'Mixed types',
+  '是': 'Yes',
+  '否': 'No',
+  '確定要刪除欄位 {0}？該欄位的資料會一併刪除。': 'Delete column {0}? Its data will be deleted too.',
+  '已刪除欄位 {0}。': 'Column {0} deleted.',
+  '新增欄位': 'Add column',
+  '已新增欄位 {0}。': 'Column {0} added.',
+  '鍵名': 'Key name',
+  '欄位': 'Column',
+  '確定要刪除索引 {0}？': 'Delete index {0}?',
+  '已刪除索引 {0}。': 'Index {0} deleted.',
+  '沒有定義索引。': 'No indexes defined.',
+  '新增索引': 'Add index',
+  '已新增索引。': 'Index added.',
+  '索引名稱（可省略）': 'Index name (optional)',
+  '索引名稱': 'Index name',
+  '欄位，以逗號分隔': 'Columns, separated by commas',
+  ' 唯一': ' Unique',
+  '建表語法': 'CREATE statement',
+  '歷史查詢': 'Query history',
+  '歷史查詢…': 'Query history…',
+  '正在顯示 {0} 列（總計 {1} 筆，查詢用了 {2} 秒。）': 'Showing {0} rows ({1} total, query took {2} seconds.)',
+  '新增資料列的 id：{0}。': 'Inserted row id: {0}. ',
+  '影響了 {0} 列。{1}（查詢用了 {2} 秒。）': 'Rows affected: {0}. {1}(Query took {2} seconds.)',
+  '在資料表 {0} 執行 SQL 查詢': 'Run SQL on table {0}',
+  '在資料庫 {0} 執行 SQL 查詢': 'Run SQL on database {0}',
+  '在伺服器執行 SQL 查詢': 'Run SQL on the server',
+  '欄位（雙擊插入）': 'Columns (double-click to insert)',
+  '雙擊插入欄位名稱': 'Double-click to insert the column name',
+  '\'[值{0}]\'': '\'[value{0}]\'',
+  '{0} = \'[值{1}]\'': '{0} = \'[value{1}]\'',
+  'Ctrl / ⌘ + Enter 執行，多個敘述以分號隔開': 'Ctrl / ⌘ + Enter to run; separate statements with semicolons',
+  '以範例查詢（全部條件都要符合）': 'Query by example (all conditions must match)',
+  '運算子': 'Operator',
+  '值': 'Value',
+  ' 運算子': ' operator',
+  ' 的值': ' value',
+  'IN 與 BETWEEN 的多個值以逗號分隔。': 'Separate multiple values for IN and BETWEEN with commas.',
+  '沒有可匯出的資料表。': 'There are no tables to export.',
+  '匯出資料表 {0}': 'Export table {0}',
+  '匯出資料庫 {0}': 'Export database {0}',
+  '已產生檔案。': 'File generated.',
+  '格式：': 'Format: ',
+  '匯入到資料表 {0}': 'Import into table {0}',
+  '匯入到資料庫 {0}': 'Import into database {0}',
+  '匯入成功，執行了 {0} 個敘述。': 'Import succeeded. Statements run: {0}.',
+  'JSON 陣列要在資料表的「匯入」分頁匯入': 'Import a JSON array from the Import tab of a table',
+  '匯入資料表需要物件陣列的 JSON': 'Importing into a table requires a JSON array of objects',
+  '、': ', ',
+  '資料表不存在，請先建立：{0}': 'These tables do not exist; create them first: {0}',
+  '匯入成功，新增了 {0} 筆資料。': 'Import succeeded. Rows added: {0}.',
+  '前 {0} 個敘述已執行，之後失敗：\n': 'The first {0} statement(s) ran, then an error occurred:\n',
+  '接受 .json（物件陣列）或 .sql。': 'Accepts .json (array of objects) or .sql.',
+  '接受 .sql，或本工具匯出的 .json（資料表須已存在）。': 'Accepts .sql, or .json exported by this tool (the tables must already exist).',
+  '檔案': 'File',
+  '刪除資料或資料庫': 'Delete data or database',
+  '刪除資料庫 {0} (DROP)': 'Delete database {0} (DROP)',
+  '重新命名資料表': 'Rename table',
+  '已重新命名為 {0}。': 'Renamed to {0}.',
+  '新名稱': 'New name',
+  '刪除資料或資料表': 'Delete data or table',
+  '清空資料表 (TRUNCATE)': 'Empty table (TRUNCATE)',
+  '刪除資料表 (DROP)': 'Delete table (DROP)',
+  '確定要刪除資料庫 {0}？裡面所有資料表都會刪除，無法復原。': 'Delete database {0}? All of its tables will be deleted. This cannot be undone.',
+  '已刪除資料庫 {0}。': 'Database {0} deleted.',
+  '{0}：{1}': '{0}: {1}',
+  '已更新 {0} 筆資料。': 'Rows updated: {0}.',
+  '編輯資料列': 'Edit row',
+  '複製為新資料列': 'Copy as new row',
+  '新增到 {0}': 'Add to {0}',
+  '已新增 1 筆資料。': '1 row added.',
+  '主鍵 _key：': 'Primary key _key: ',
+  '留空自動編號': 'Leave empty to auto-number',
+  '數字會存為數字，加引號為字串': 'Numbers are stored as numbers; quote for a string',
+  '這張表沒有欄位定義，請輸入整筆紀錄的 JSON。': 'This table has no column definitions. Enter the whole record as JSON.',
+  ' 設為 NULL': ' set to NULL',
+  '自動編號': 'Auto-numbered',
+  '編輯 {0}': 'Edit {0}',
+  '沒有任何變更。': 'Nothing changed.',
+  '新增資料列的 id：{0}': 'Inserted row id: {0}',
+  '已新增 1 筆資料。{0}': '1 row added. {0}',
+  '儲存': 'Save',
+  '取消': 'Cancel',
+  '-- MyIdxDB Admin SQL Dump\n-- 資料庫：{0}\n': '-- MyIdxDB Admin SQL Dump\n-- Database: {0}\n',
+  '{0} 含有非物件的紀錄，無法以 SQL 表示，已略過；請改用 JSON。': '{0} contains non-object records, which SQL cannot represent, and was skipped; use JSON instead.',
+  '{0} 個二進位值無法匯出，已改為 NULL。': '{0} binary value(s) could not be exported and were replaced with NULL.',
+  '已建立範例資料庫 demo_shop。': 'Sample database demo_shop created.',
+  // 導覽列與容量
+  '首頁': 'Home',
+  '重新整理': 'Refresh',
+  '說明': 'Help',
+  '篩選資料表': 'Filter tables',
+  'IndexedDB 使用容量': 'IndexedDB storage used',
+  '此來源的儲存空間用量': 'Storage used by this origin',
+  '配額 {0}': 'Quota {0}',
+  '瀏覽器提供的估計值。刪除資料後，可能要過一段時間才會下降。': 'An estimate provided by the browser. After deleting data, it may take a while to go down.',
+  '瀏覽器只提供整個來源的用量，除了 IndexedDB 也包含快取等資料。': 'The browser only reports usage for the whole origin, which also includes caches and other data.',
+  '無法取得儲存空間用量（需要 HTTPS 或 localhost）。': 'Storage usage is unavailable (HTTPS or localhost is required).',
+  // Playground
+  '開啟 .sql': 'Open .sql',
+  '關閉面板': 'Close panel',
+  '調整面板寬度': 'Resize panel',
+  '刪除 {0}': 'Delete {0}',
+  '確定要刪除 {0}？內容無法復原。': 'Delete {0}? Its contents cannot be recovered.',
+  '檔名': 'File name',
+  '未選擇資料庫': 'No database',
+  '下載': 'Download',
+  '儲存中…': 'Saving…',
+  '已儲存': 'Saved',
+  '儲存失敗：{0}': 'Save failed: {0}',
+  '無法讀取 Playground：{0}': 'Could not load the playground: {0}',
+  '沒有開啟的檔案。': 'No files yet.',
+  '有選取文字時只執行選取的部分': 'If text is selected, only the selection runs',
+  '執行目前區塊': 'Run current block',
+  '執行此區塊': 'Run this block',
+  '執行選取': 'Run selection',
+  'Ctrl / ⌘ + Shift + Enter 執行游標所在區塊，Ctrl / ⌘ + / 切換註解': 'Ctrl / ⌘ + Shift + Enter runs the block at the cursor; Ctrl / ⌘ + / toggles comments',
+  // 程式碼提示
+  '程式碼提示': 'Suggestions',
+  '關鍵字': 'keyword',
+  '函式': 'function',
+  '別名': 'alias',
+};
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('idbviewer.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('idbviewer.' + k, JSON.stringify(v)); } catch { /* 無法儲存就算了 */ } } };
+const lang = store.get('lang', /^zh\b/i.test(navigator.language) ? 'zh' : 'en');
+const $t = (s, ...a) => { const k = s.reduce((x, y, i) => `${x}{${i - 1}}${y}`); return (lang === 'en' && EN[k] || k).replace(/\{(\d+)\}/g, (_, i) => a[i]); };
+IDBSQL.setLanguage(lang);
+document.documentElement.lang = lang === 'en' ? 'en' : 'zh-Hant';
+
 const $ = s => document.querySelector(s), Q = IDBSQL.escapeId, E = IDBSQL.escape;
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -76,7 +332,7 @@ function h(tag, props, ...kids) {
 }
 let conn, open = new Set(), flash = null, seq = 0;
 const PER = [25, 50, 100, 250, 500];
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('idbviewer.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('idbviewer.' + k, JSON.stringify(v)); } catch { /* 無法儲存就算了 */ } } };
+const PGDB = '__myidxdb_admin__'; // 本工具自己的資料，不列在介面上
 
 /* ── 路由：狀態都在網址 hash，上一頁與重新整理可用 ── */
 const link = o => '#' + new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ''));
@@ -89,19 +345,19 @@ const errText = e => e.code ? `#${e.code} - ${e.message}` : String(e);
 const secs = ms => (ms / 1000).toFixed(4);
 
 const TABS = {
-  server: [['databases', '資料庫'], ['sql', 'SQL']],
-  db: [['structure', '結構'], ['sql', 'SQL'], ['export', '匯出'], ['import', '匯入'], ['ops', '操作']],
-  table: [['browse', '瀏覽'], ['structure', '結構'], ['sql', 'SQL'], ['search', '搜尋'], ['insert', '新增'], ['export', '匯出'], ['import', '匯入'], ['ops', '操作']],
+  server: [['databases', $t`資料庫`], ['sql', 'SQL']],
+  db: [['structure', $t`結構`], ['sql', 'SQL'], ['export', $t`匯出`], ['import', $t`匯入`], ['ops', $t`操作`]],
+  table: [['browse', $t`瀏覽`], ['structure', $t`結構`], ['sql', 'SQL'], ['search', $t`搜尋`], ['insert', $t`新增`], ['export', $t`匯出`], ['import', $t`匯入`], ['ops', $t`操作`]],
 };
 const all = async (sql, p) => (await conn.query(sql, p))[0];
-const dbs = async () => (await all('SHOW DATABASES')).map(r => r.Database);
+const dbs = async () => (await all('SHOW DATABASES')).map(r => r.Database).filter(d => d !== PGDB);
 const tables = async () => (await conn.run('SHOW TABLES'))[0].matrix.map(r => r[0]);
 
 async function render() {
   const me = ++seq, s = state();
   const level = s.db ? (s.table ? 'table' : 'db') : 'server', list = TABS[level];
   const tab = list.some(t => t[0] === s.tab) ? s.tab : list[0][0];
-  $('#crumb').replaceChildren('伺服器：', A(location.protocol === 'file:' ? '本機檔案 (file://)' : location.host, {}), ...(s.db ? [' » 資料庫：', A(s.db, { db: s.db })] : []), ...(s.table ? [' » 資料表：', A(s.table, { db: s.db, table: s.table })] : []));
+  $('#crumb').replaceChildren($t`伺服器：`, A(location.protocol === 'file:' ? $t`本機檔案 (file://)` : location.host, {}), ...(s.db ? [$t` » 資料庫：`, A(s.db, { db: s.db })] : []), ...(s.table ? [$t` » 資料表：`, A(s.table, { db: s.db, table: s.table })] : []));
   $('#tabs').replaceChildren(...list.map(([k, n]) => { const a = A(n, { db: s.db, table: s.table, tab: k }, k === tab ? 'on' : ''); if (k === tab) a.setAttribute('aria-current', 'page'); return a; }));
   document.title = [s.table, s.db, 'MyIdxDB Admin'].filter(Boolean).join(' / ');
   const out = h('div'); let note = flash; flash = null;
@@ -119,16 +375,17 @@ async function render() {
 
 let treeSeq = 0;
 async function tree() {
+  catalogs.clear(); pgDbs(); usage();
   const me = ++treeSeq, s = state(), f = $('#nf').value.toLowerCase(), ul = h('ul');
-  ul.append(h('li', {}, h('div', {}, A('＋ 新增資料庫', { tab: 'databases' }))));
+  ul.append(h('li', {}, h('div', {}, A($t`＋ 新增資料庫`, { tab: 'databases' }))));
   let names = [];
   try { names = await dbs(); } catch (e) { ul.append(h('li', {}, errText(e))); }
   for (const d of names) {
     const isOpen = open.has(d) || !!f;
     const li = h('li', {}, h('div', { className: s.db === d && !s.table ? 'on' : '' },
-      h('button', { className: 'tw', type: 'button', 'aria-expanded': String(isOpen), 'aria-label': `${isOpen ? '收合' : '展開'} ${d}`, onclick: () => { open.has(d) ? open.delete(d) : open.add(d); tree(); } }, isOpen ? '−' : '+'), A(d, { db: d })));
+      h('button', { className: 'tw', type: 'button', 'aria-expanded': String(isOpen), 'aria-label': `${isOpen ? $t`收合` : $t`展開`} ${d}`, onclick: () => { open.has(d) ? open.delete(d) : open.add(d); tree(); } }, isOpen ? '−' : '+'), A(d, { db: d })));
     if (isOpen) {
-      const sub = h('ul', {}, h('li', {}, h('div', {}, A('＋ 新增資料表', { db: d, tab: 'structure', create: 1 }))));
+      const sub = h('ul', {}, h('li', {}, h('div', {}, A($t`＋ 新增資料表`, { db: d, tab: 'structure', create: 1 }))));
       try {
         for (const t of d === conn.database ? await tables() : await peek(d)) if (t.toLowerCase().includes(f))
           sub.append(h('li', {}, h('div', { className: s.db === d && s.table === t ? 'on' : '' }, A(t, { db: d, table: t }))));
@@ -158,18 +415,18 @@ function cell(v) {
 function parseVal(s, old, managed) {
   if (managed) return s;
   if (typeof old === 'string') return s;
-  if (typeof old === 'number') { if (s.trim() === '' || isNaN(s)) throw new Error('請輸入數字'); return Number(s); }
-  if (typeof old === 'boolean') { if (!/^(true|false|0|1)$/i.test(s.trim())) throw new Error('請輸入 true 或 false'); return /^(true|1)$/i.test(s.trim()); }
-  if (old instanceof Date) { const d = new Date(s.trim().replace(' ', 'T')); if (isNaN(d)) throw new Error('日期格式不正確'); return d; }
+  if (typeof old === 'number') { if (s.trim() === '' || isNaN(s)) throw new Error($t`請輸入數字`); return Number(s); }
+  if (typeof old === 'boolean') { if (!/^(true|false|0|1)$/i.test(s.trim())) throw new Error($t`請輸入 true 或 false`); return /^(true|1)$/i.test(s.trim()); }
+  if (old instanceof Date) { const d = new Date(s.trim().replace(' ', 'T')); if (isNaN(d)) throw new Error($t`日期格式不正確`); return d; }
   if (isNil(old)) { try { return JSON.parse(s); } catch { return s; } }
-  try { return JSON.parse(s); } catch { throw new Error('JSON 格式不正確'); }
+  try { return JSON.parse(s); } catch { throw new Error($t`JSON 格式不正確`); }
 }
 const grid = (fields, matrix) => h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, fields.map(f => h('th', {}, f.name)))), h('tbody', {}, matrix.map(r => h('tr', {}, r.map(cell))))));
-const sqlBox = (sql, s) => h('div', { className: 'sql' }, h('pre', {}, sql), h('div', {}, A('編輯', { db: s.db, table: s.table, tab: 'sql', q: sql }), /^\s*(select|update|delete)/i.test(sql) && A('SQL 語句分析 (EXPLAIN)', { db: s.db, table: s.table, tab: 'sql', q: 'EXPLAIN ' + sql, run: 1 })));
+const sqlBox = (sql, s) => h('div', { className: 'sql' }, code(sql), h('div', {}, A($t`編輯`, { db: s.db, table: s.table, tab: 'sql', q: sql }), /^\s*(select|update|delete)/i.test(sql) && A($t`SQL 語句分析 (EXPLAIN)`, { db: s.db, table: s.table, tab: 'sql', q: 'EXPLAIN ' + sql, run: 1 })));
 
 /** 執行會變更資料的敘述，成功後顯示訊息並重畫 */
 async function act(sql, params, msg, next) {
-  try { const r = await conn.run(sql, params); flash = h('div', {}, say(typeof msg === 'function' ? msg(r[r.length - 1].result) : msg), h('div', { className: 'sql' }, h('pre', {}, sql))); next ? go(next) : render(); return true; }
+  try { const r = await conn.run(sql, params); flash = h('div', {}, say(typeof msg === 'function' ? msg(r[r.length - 1].result) : msg), h('div', { className: 'sql' }, code(sql))); next ? go(next) : render(); return true; }
   catch (e) { flash = say(errText(e), 'err'); render(); return false; }
 }
 const ask = (q, ...a) => { if (confirm(q)) return act(...a); };
@@ -177,20 +434,265 @@ const TYPES = 'INT BIGINT TINYINT VARCHAR TEXT CHAR DATE DATETIME TIMESTAMP TIME
 const opt = (v, t = v, sel) => h('option', { value: v, selected: v === sel }, t);
 const form = (title, fn, ...kids) => h('form', { onsubmit: e => { e.preventDefault(); fn(e.target); } }, h('fieldset', {}, h('legend', {}, title), ...kids));
 const val = (f, n) => f.elements[n].value.trim();
-const Go = (t = '執行') => h('button', { className: 'b', type: 'submit' }, t);
+const Go = (t = $t`執行`) => h('button', { className: 'b', type: 'submit' }, t);
+
+/* ── SQL 語法高亮 ── */
+const words = s => s.trim().split(/\s+/);
+const KW = new Set(words(`ADD AFTER ALL ALTER AND AS ASC AUTO_INCREMENT BETWEEN BINARY BY CASCADE CASE CHANGE CHECK COLUMN COLUMNS CONSTRAINT CREATE CROSS CURRENT CURRENT_DATE CURRENT_TIMESTAMP DATABASE DATABASES DEFAULT DELETE
+  DESC DESCRIBE DISTINCT DIV DROP DUPLICATE ELSE END ENFORCED EXCEPT EXISTS EXPLAIN FALSE FIRST FOLLOWING FOREIGN FOREIGN_KEY_CHECKS FROM GROUP HAVING IF IGNORE IN INDEX INNER INSERT INTERSECT INTERVAL INTO IS JOIN KEY LEFT LIKE LIMIT
+  MOD MODIFY NATURAL NO NOT NULL OFFSET ON OR ORDER OUTER OVER PARTITION PRECEDING PRIMARY RANGE RECURSIVE REFERENCES REGEXP RENAME REPLACE RESTRICT RIGHT RLIKE ROW ROWS SELECT SEPARATOR SET SHOW TABLE TABLES THEN TO TRUE TRUNCATE
+  UNBOUNDED UNION UNIQUE UNSIGNED UPDATE USE USING VALUES WHEN WHERE WINDOW WITH XOR`));
+const FNS = new Set(IDBSQL.functions), TYP = new Set(IDBSQL.types);
+const LEX = /(\/\*[\s\S]*?(?:\*\/|$)|#[^\n]*|--(?=\s|$)[^\n]*)|('(?:[^'\\]|\\[\s\S]|'')*(?:'|$)|"(?:[^"\\]|\\[\s\S]|"")*(?:"|$))|(`(?:[^`]|``)*(?:`|$))|(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+)|([A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*)|(\s+)|([\s\S])/g;
+/** 寬鬆的詞法分析，可處理未完成的 SQL。k：x 註解、s 字串、q 反引號、m 數字、w 單字、_ 空白、o 符號 */
+const lex = src => Array.from(src.matchAll(LEX), a => ({ k: 'xsqmw_o'[a.slice(1).findIndex(g => g !== undefined)], v: a[0], s: a.index, e: a.index + a[0].length }));
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+function paint(src) { // 回傳 HTML，內容一律經過跳脫
+  if (src.length > 2e5) return esc(src); // 太大就不上色，維持輸入順暢
+  const ts = lex(src);
+  return ts.map((t, i) => {
+    let c = { x: 'x', s: 's', m: 'm' }[t.k];
+    if (t.k === 'w' && ts[i - 1]?.v !== '.') { const u = t.v.toUpperCase(); c = FNS.has(u) && ts[i + 1]?.v === '(' ? 'f' : KW.has(u) || TYP.has(u) ? 'k' : ''; }
+    return c ? `<span class="${c}">${esc(t.v)}</span>` : esc(t.v);
+  }).join('');
+}
+const code = sql => h('pre', { innerHTML: paint(sql) });
+
+/* ── 程式碼提示 ── */
+const PHRASES = [...KW, 'GROUP BY', 'ORDER BY', 'PARTITION BY', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'UNION ALL', 'IS NULL', 'IS NOT NULL', 'NOT NULL', 'PRIMARY KEY', 'FOREIGN KEY', 'ON DELETE', 'ON UPDATE', 'ON DUPLICATE KEY UPDATE', 'WITH RECURSIVE'];
+const STARTS = ['SELECT', 'SELECT * FROM', 'INSERT INTO', 'UPDATE', 'DELETE FROM', 'REPLACE INTO', 'WITH', 'WITH RECURSIVE', 'CREATE TABLE', 'CREATE INDEX', 'CREATE DATABASE', 'ALTER TABLE', 'DROP TABLE', 'DROP INDEX', 'DROP DATABASE', 'TRUNCATE TABLE', 'SHOW TABLES', 'SHOW DATABASES', 'SHOW CREATE TABLE', 'SHOW INDEX FROM', 'DESCRIBE', 'EXPLAIN', 'USE', 'SET FOREIGN_KEY_CHECKS ='];
+const catalogs = new Map(); // 資料庫 → Promise<Map<表, 欄位[]>>；結構可能改變時由 tree() 清空
+function catalog(d) {
+  if (!d) return Promise.resolve(new Map());
+  if (!catalogs.has(d)) catalogs.set(d, (async () => {
+    const m = new Map();
+    if (!(await dbs()).includes(d)) return m;
+    const c = await IDBSQL.createConnection(d);
+    try { for (const [t] of (await c.run('SHOW TABLES'))[0].matrix) m.set(t, (await c.describe(t)).columns); } finally { await c.end(); }
+    return m;
+  })().catch(() => new Map()));
+  return catalogs.get(d);
+}
+const unq = t => t.k === 'q' ? t.v.replace(/^`|`$/g, '').replace(/``/g, '`') : t.v;
+const up = t => t?.k === 'w' ? t.v.toUpperCase() : t?.v;
+const isId = t => t && (t.k === 'q' || (t.k === 'w' && !KW.has(t.v.toUpperCase())));
+/** 找出敘述用到的表與別名；expect 表示結尾處應該填表名 */
+function scanTables(ts) {
+  const refs = []; let expect = false, from = false;
+  for (let i = 0; i < ts.length; i++) {
+    const u = up(ts[i]);
+    if (expect && isId(ts[i])) {
+      const j = up(ts[i + 1]) === 'AS' ? i + 2 : i + 1, name = unq(ts[i]), al = isId(ts[j]) ? unq(ts[j]) : null;
+      refs.push({ name, alias: al ?? name }); expect = false;
+      if (al !== null) i = j;
+    } else if (['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE', 'REFERENCES', 'DESCRIBE', 'TRUNCATE'].includes(u) && !(u === 'UPDATE' && ['KEY', 'ON'].includes(up(ts[i - 1])))) { expect = true; from = u === 'FROM' || u === 'JOIN'; }
+    else if (u === ',' && from && !expect) expect = isId(ts[i - 1]) || ts[i - 1]?.v === ')';
+    else if (expect && ['IF', 'NOT', 'EXISTS'].includes(u)) continue;
+    else { expect = false; if (['WHERE', 'GROUP', 'ORDER', 'HAVING', 'LIMIT', 'SELECT', 'SET', 'ON', 'USING', 'UNION', '('].includes(u)) from = false; }
+  }
+  return { refs, expect };
+}
+/** 回傳游標處的建議 { from, items }，沒有則為 null */
+async function suggest(src, pos, db, manual) {
+  const before = lex(src.slice(0, pos)), last = before.at(-1);
+  if (last?.k === 'x' && !(last.v.startsWith('/*') && last.v.endsWith('*/') && last.v.length > 3)) return null;
+  if (last?.k === 's' && !/^(?:'(?:[^'\\]|\\[\s\S]|'')*'|"(?:[^"\\]|\\[\s\S]|"")*")$/.test(last.v)) return null;
+  const tick = last?.k === 'q' && !/^`(?:[^`]|``)*`$/.test(last.v);
+  if (last?.k === 'm' || (last?.k === 'q' && !tick)) return null;
+  const typed = tick || last?.k === 'w', pre = typed ? (tick ? last.v.slice(1) : last.v) : '', from = typed ? last.s : pos, low = pre.toLowerCase();
+  const solid = a => a.filter(t => t.k !== '_' && t.k !== 'x'), start = a => a.slice(a.findLastIndex(t => t.v === ';') + 1);
+  const b = start(solid(typed ? before.slice(0, -1) : before)), prev = b.at(-1);
+  if (!typed && !manual && prev?.v !== '.') return null;
+  if (!typed && prev?.v === '.' && last !== prev) return null;
+  const rest = solid(lex(src)).filter(t => t.s >= (b[0]?.s ?? from)), semi = rest.findIndex(t => t.v === ';'), stmt = semi < 0 ? rest : rest.slice(0, semi);
+  const cat = await catalog(db), { refs } = scanTables(stmt), items = [];
+  const quote = n => tick || !/^[A-Za-z_]\w*$/.test(n) || KW.has(n.toUpperCase()) ? Q(n) : n;
+  const table = n => [...cat.keys()].find(t => t === n) ?? [...cat.keys()].find(t => t.toLowerCase() === n.toLowerCase());
+  const add = (rank, kind, label, detail, insert = quote(label)) => items.push({ rank, kind, label, detail, insert });
+  const cols = (rank, t) => { for (const c of cat.get(table(t)) || []) add(rank, 'col', c.name, `${c.type.toLowerCase()} · ${t}`); };
+  const word = (rank, list, detail) => { if (!tick) for (const w of list) add(rank, 'kw', w, detail, pre && pre === low ? w.toLowerCase() : w); };
+  if (prev?.v === '.') { const q = b.at(-2), r = q && refs.find(r => r.alias.toLowerCase() === unq(q).toLowerCase()); if (q) cols(0, r ? r.name : unq(q)); }
+  else if (up(prev) === 'USE' || (up(prev) === 'DATABASE' && up(b.at(-2)) === 'DROP')) { for (const d of await dbs()) add(0, 'db', d, $t`資料庫`); }
+  else if (scanTables(b).expect) {
+    for (const t of cat.keys()) add(0, 'table', t, $t`資料表`);
+    stmt.forEach((t, i) => { if (isId(t) && ['WITH', 'RECURSIVE', ','].includes(up(stmt[i - 1])) && up(stmt[i + 1]) === 'AS' && stmt[i + 2]?.v === '(') add(0, 'table', unq(t), 'WITH'); });
+    if (['TABLE', 'UPDATE', 'INTO'].includes(up(prev))) word(2, ['IF EXISTS', 'IF NOT EXISTS'], $t`關鍵字`);
+  } else if (!b.length) word(0, STARTS, $t`關鍵字`);
+  else {
+    const operand = !prev || (prev.k === 'o' && prev.v !== ')') || (prev.k === 'w' && KW.has(up(prev)) && !['NULL', 'END', 'TRUE', 'FALSE'].includes(up(prev))); // 前面是運算子或關鍵字：接著應是欄位或函式
+    const names = refs.filter(r => table(r.name)), ddl = ['CREATE', 'ALTER'].includes(up(b[0]));
+    if (names.length) new Set(names.map(r => r.name)).forEach(n => cols(operand ? 0 : 2, n)); else if (!ddl) for (const t of cat.keys()) cols(3, t);
+    for (const r of refs) if (r.alias !== r.name) add(operand ? 1 : 3, 'table', r.alias, $t`別名`);
+    if (ddl) word(1, IDBSQL.types, $t`型態`);
+    word(1, PHRASES, $t`關鍵字`);
+    if (!tick) for (const f of FNS) add(2, 'fn', f, $t`函式`, (pre && pre === low ? f.toLowerCase() : f) + '()');
+    for (const t of cat.keys()) add(3, 'table', t, $t`資料表`);
+  }
+  const seen = new Set(), at = x => x.label.toLowerCase().indexOf(low);
+  const list = items.map((x, i) => ({ ...x, i, at: at(x) })).filter(x => (x.at === 0 || (x.at > 0 && low.length > 1)) && !seen.has(x.kind + x.label) && seen.add(x.kind + x.label))
+    .sort((x, y) => (x.at > 0) - (y.at > 0) || x.rank - y.rank || (x.label.length !== low.length) - (y.label.length !== low.length) || x.i - y.i).slice(0, 60);
+  if (!list.length || (!manual && list.some(x => x.at === 0 && x.label.length === low.length))) return null; // 已經打完整個字
+  return { from, items: list };
+}
+
+const ac = { el: h('ul', { id: 'ac', role: 'listbox', 'aria-label': $t`程式碼提示`, hidden: true }), seq: 0, ed: null, items: [], i: 0 };
+document.body.append(ac.el);
+function acClose() { ac.seq++; if (ac.ed) { ac.ed.ta.removeAttribute('aria-activedescendant'); ac.ed.ta.setAttribute('aria-expanded', 'false'); } ac.ed = null; ac.el.hidden = true; }
+function acPick(i) {
+  const n = ac.items.length; ac.i = (i + n) % n;
+  [...ac.el.children].forEach((li, j) => { li.setAttribute('aria-selected', String(j === ac.i)); });
+  ac.el.children[ac.i].scrollIntoView({ block: 'nearest' });
+  ac.ed.ta.setAttribute('aria-activedescendant', 'ac' + ac.i);
+}
+function acAccept(i = ac.i) {
+  const { ed, items, from } = ac, x = items[i]; let end = ed.ta.selectionStart;
+  acClose();
+  if (x.insert.startsWith('`') && ed.ta.value[end] === '`') end++;
+  const call = x.kind === 'fn', has = ed.ta.value[end] === '(';
+  ed.replace(from, end, call && has ? x.insert.slice(0, -2) : x.insert);
+  if (call) { const p = ed.ta.selectionStart + (has ? 1 : -1); ed.ta.setSelectionRange(p, p); }
+}
+async function acOpen(ed, manual) {
+  acClose();
+  const me = ac.seq, { ta } = ed, pos = ta.selectionStart;
+  if (pos !== ta.selectionEnd) return;
+  const r = await suggest(ta.value, pos, ed.db(), manual);
+  if (me !== ac.seq || !r || document.activeElement !== ta) return;
+  Object.assign(ac, { ed, items: r.items, from: r.from });
+  ac.el.replaceChildren(...r.items.map((x, i) => h('li', { id: 'ac' + i, role: 'option', onmousedown: e => { e.preventDefault(); acAccept(i); } }, x.label, h('span', {}, x.detail))));
+  ac.el.hidden = false; ta.setAttribute('aria-expanded', 'true');
+  const c = ed.rect(r.from), b = ac.el.getBoundingClientRect();
+  ac.el.style.left = Math.max(4, Math.min(c.left, innerWidth - b.width - 4)) + 'px';
+  ac.el.style.top = (c.bottom + b.height + 4 > innerHeight && c.top > b.height ? c.top - b.height - 2 : c.bottom + 2) + 'px';
+  acPick(0);
+}
+addEventListener('resize', acClose);
+
+/** 以分號切出可執行的區塊 [{ s, e }]。前面的註解算在同一區塊；分號後同一行的註解屬於前一個區塊 */
+function sqlBlocks(src) {
+  const out = []; let s = -1, e = 0, has = false;
+  const end = () => { if (has) out.push({ s, e }); s = -1; has = false; };
+  for (const t of lex(src)) {
+    if (t.k === '_') continue;
+    const prev = out.at(-1);
+    if (t.k === 'x' && s < 0 && prev && !src.slice(prev.e, t.s).includes('\n')) { prev.e = t.e; continue; }
+    if (t.v === ';') { if (has) { e = t.e; end(); } continue; }
+    if (s < 0) s = t.s;
+    if (t.k !== 'x') has = true;
+    e = t.e;
+  }
+  end();
+  return out;
+}
+/** 切換選取各行的 -- 註解；全部都是註解時移除，否則加上 */
+function toggleComment(ed) {
+  const { ta } = ed, v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
+  const s = v.lastIndexOf('\n', a - 1) + 1, last = b > a && v[b - 1] === '\n' ? b - 1 : b; // 選到下一行開頭時不含那一行
+  let e = v.indexOf('\n', last); if (e < 0) e = v.length;
+  const old = v.slice(s, e), lines = old.split('\n'), some = lines.some(l => l.trim()), hit = l => l.trim() || !some;
+  const off = some && lines.every(l => !hit(l) || /^\s*(?:--(?=\s|$)|#)/.test(l)), pad = Math.min(...lines.filter(hit).map(l => /^\s*/.exec(l)[0].length));
+  const text = lines.map(l => !hit(l) ? l : off ? l.replace(/^(\s*)(?:--|#) ?/, '$1') : l.slice(0, pad) + '-- ' + l.slice(pad)).join('\n');
+  ed.replace(s, e, text);
+  if (a !== b) ta.setSelectionRange(s, s + text.length);
+  else { const p = a - s < pad ? a : Math.max(s + pad, a + text.length - old.length); ta.setSelectionRange(p, p); }
+}
+
+/** 有高亮與提示的 SQL 編輯器。o：{ value, label, height, db(), onrun(sql?), oninput() }；onrun 沒有參數時執行全部 */
+function sqlEditor(o) {
+  const pre = h('pre', { 'aria-hidden': 'true' }), ta = h('textarea', { value: o.value, spellcheck: false, 'aria-label': o.label, role: 'combobox', 'aria-multiline': 'true', 'aria-autocomplete': 'list', 'aria-controls': 'ac', 'aria-expanded': 'false', autocapitalize: 'off', autocomplete: 'off' });
+  let quiet = false, blocks = null, over = null;
+  const cur = h('i', { className: 'cur', hidden: true }), hov = h('i', { className: 'hov', hidden: true });
+  const play = h('button', { type: 'button', className: 'b go', tabIndex: -1, hidden: true, title: $t`執行此區塊`, 'aria-label': $t`執行此區塊`, onmousedown: e => e.preventDefault(), onclick: () => over && o.onrun(ta.value.slice(over.s, over.e)) }, '▶');
+  const pick = h('button', { type: 'button', className: 'b pick', tabIndex: -1, hidden: true, onmousedown: e => e.preventDefault(), onclick: () => o.onrun(ed.picked()) }, '▶ ' + $t`執行選取`);
+  let drag = false;
+  const list = () => blocks ??= ta.value.length > 2e5 ? [] : sqlBlocks(ta.value);
+  const range = (s, e) => { // pre 與 textarea 排版相同，用 pre 量測文字位置
+    const w = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT), r = document.createRange(); let on = false;
+    for (let n, p = 0; (n = w.nextNode()); p += n.length) {
+      if (!on && s < p + n.length) { r.setStart(n, s - p); on = true; }
+      if (on && e <= p + n.length) { r.setEnd(n, e - p); return r; }
+    }
+    r.selectNodeContents(pre); return r;
+  };
+  const place = (el, b) => {
+    el.hidden = !b; if (!b) return;
+    const r = range(b.s, b.e).getBoundingClientRect(), top = pre.getBoundingClientRect().top;
+    el.style.top = r.top - top - 2 + 'px'; if (el !== play) el.style.height = r.height + 4 + 'px';
+  };
+  const blockAt = pos => list().findLast(b => b.s <= pos) || list()[0]; // 在空白處時取前一個區塊
+  const mark = () => {
+    const on = document.activeElement === ta;
+    place(cur, on ? blockAt(ta.selectionStart) : null);
+    pick.hidden = !on || drag || !ed.picked(); if (pick.hidden) return; // 拖曳中先不顯示，以免擋住圈選
+    const end = ta.selectionStart + ta.value.slice(ta.selectionStart, ta.selectionEnd).trimEnd().length, r = ed.rect(end - 1), p = pre.getBoundingClientRect(), box = ed.el.getBoundingClientRect();
+    pick.style.left = Math.max(4, Math.min(r.right - p.left + 6, p.width - pick.offsetWidth - 34)) + 'px'; // 右側留給 ▶
+    pick.style.top = (r.bottom + pick.offsetHeight + 4 > box.bottom ? r.top - pick.offsetHeight - 3 : r.bottom + 3) - p.top + 'px';
+  };
+  const hover = b => { if (b === over) return; over = b; place(hov, b); place(play, b); };
+  const under = ev => { // 滑鼠所在的區塊：同一行有多個時看水平位置
+    const near = list().map(b => ({ b, r: range(b.s, b.e) })).filter(({ r }) => { const x = r.getBoundingClientRect(); return ev.clientY >= x.top && ev.clientY <= x.bottom; });
+    return (near.find(({ r }) => [...r.getClientRects()].some(x => ev.clientX >= x.left && ev.clientX <= x.right && ev.clientY >= x.top && ev.clientY <= x.bottom)) || near.at(-1))?.b || null;
+  };
+  const draw = () => { pre.innerHTML = paint(ta.value) + '\n'; blocks = null; hover(null); mark(); };
+  const ed = {
+    ta, db: o.db, el: h('div', { className: 'sqe', style: `height:${o.height || '190px'}`, onscroll: acClose, onmousemove: e => { if (!play.contains(e.target)) hover(under(e)); }, onmouseleave: () => hover(null) }, h('div', {}, cur, hov, pre, ta, play, pick)),
+    picked: () => ta.value.slice(ta.selectionStart, ta.selectionEnd).trim(),
+    runBlock() { const b = blockAt(ta.selectionStart); if (b) { acClose(); o.onrun(ta.value.slice(b.s, b.e)); } },
+    replace(s, e, text) { // 用 insertText 才能保留復原紀錄
+      ta.focus(); ta.setSelectionRange(s, e); quiet = true;
+      if (!(text ? document.execCommand('insertText', false, text) : s === e || document.execCommand('delete'))) { ta.setRangeText(text, s, e, 'end'); ta.dispatchEvent(new Event('input')); }
+      quiet = false;
+    },
+    insert(text) { ed.replace(ta.selectionStart, ta.selectionEnd, text); },
+    set(text) { ed.replace(0, ta.value.length, text); },
+    rect(pos) { const r = range(pos, pos + 1); return r.getClientRects()[0] || r.getBoundingClientRect(); },
+  };
+  ta.addEventListener('input', e => { draw(); o.oninput?.(); if (quiet || e.isComposing) return acClose(); if (/^(insertText|insertCompositionText|deleteContentBackward)$/.test(e.inputType)) acOpen(ed); else acClose(); });
+  ta.addEventListener('compositionend', () => acOpen(ed));
+  ta.addEventListener('blur', () => { acClose(); mark(); });
+  for (const k of ['focus', 'keyup', 'select', 'selectionchange']) ta.addEventListener(k, mark);
+  new ResizeObserver(() => { hover(null); mark(); }).observe(ta); // 換行位置會隨寬度改變
+  ta.addEventListener('pointerdown', acClose);
+  ta.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); acClose(); return e.shiftKey ? ed.runBlock() : o.onrun(); }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '/' || e.code === 'Slash')) { e.preventDefault(); acClose(); toggleComment(ed); return mark(); }
+    if (e.key === ' ' && e.ctrlKey) { e.preventDefault(); return acOpen(ed, true); }
+    if (ac.ed !== ed) return;
+    const go = { ArrowDown: () => acPick(ac.i + 1), ArrowUp: () => acPick(ac.i - 1), Enter: () => acAccept(), Tab: () => acAccept(), Escape: acClose }[e.key];
+    if (go && !e.shiftKey) { e.preventDefault(); go(); } else if (/^(Arrow|Home|End|Page)/.test(e.key)) acClose();
+  });
+  ta.addEventListener('pointerdown', () => {
+    drag = true; pick.hidden = true;
+    const up = () => { drag = false; removeEventListener('pointerup', up); removeEventListener('pointercancel', up); setTimeout(mark); }; // 放開的位置可能在編輯器外
+    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  });
+  draw();
+  return ed;
+}
+
+/** 把 run() 的結果顯示在 res；s 為 null 時不附「編輯」連結 */
+function showResults(res, list, err, s) {
+  const box = sql => s ? sqlBox(sql, s) : h('div', { className: 'sql' }, code(sql));
+  for (const r of list) {
+    if (r.fields) res.append(say(r.matrix.length ? $t`正在顯示 ${Math.min(1000, r.matrix.length)} 列（總計 ${r.matrix.length.toLocaleString()} 筆，查詢用了 ${secs(r.ms)} 秒。）` : $t`傳回空的查詢結果（即零列資料）。（查詢用了 ${secs(r.ms)} 秒。）`), box(r.sql), r.matrix.length ? grid(r.fields, r.matrix.slice(0, 1000)) : '');
+    else res.append(say($t`影響了 ${r.result.affectedRows} 列。${r.result.insertId ? $t`新增資料列的 id：${text(r.result.insertId)}。` : ''}（查詢用了 ${secs(r.ms)} 秒。）`), box(r.sql));
+  }
+  if (err) res.append(say(errText(err), 'err'), err.sql ? box(err.sql) : '');
+}
 
 /* ── 欄位設計列 ── */
 function colRow(i, keys = true) {
   const n = k => `${k}${i}`;
-  return h('tr', {}, h('td', {}, h('input', { name: n('name'), 'aria-label': '欄位名稱', size: 14 })),
-    h('td', {}, h('select', { name: n('type'), 'aria-label': '型態' }, TYPES.map(t => opt(t)))),
-    h('td', {}, h('input', { name: n('len'), size: 9, 'aria-label': '長度或值', placeholder: "50 或 'a','b'" })),
-    h('td', {}, h('input', { name: n('def'), size: 12, 'aria-label': '預設值', placeholder: '無' })),
-    h('td', {}, h('input', { type: 'checkbox', name: n('null'), 'aria-label': '允許空值' })),
-    keys && h('td', {}, h('select', { name: n('key'), 'aria-label': '索引' }, opt('', '---'), opt('PRIMARY'), opt('UNIQUE'), opt('INDEX'))),
-    keys && h('td', {}, h('input', { type: 'checkbox', name: n('ai'), 'aria-label': '自動遞增', onchange: e => { if (e.target.checked) e.target.form.elements[n('key')].value = 'PRIMARY'; } })));
+  return h('tr', {}, h('td', {}, h('input', { name: n('name'), 'aria-label': $t`欄位名稱`, size: 14 })),
+    h('td', {}, h('select', { name: n('type'), 'aria-label': $t`型態` }, TYPES.map(t => opt(t)))),
+    h('td', {}, h('input', { name: n('len'), size: 9, 'aria-label': $t`長度或值`, placeholder: $t`50 或 'a','b'` })),
+    h('td', {}, h('input', { name: n('def'), size: 12, 'aria-label': $t`預設值`, placeholder: $t`無` })),
+    h('td', {}, h('input', { type: 'checkbox', name: n('null'), 'aria-label': $t`允許空值` })),
+    keys && h('td', {}, h('select', { name: n('key'), 'aria-label': $t`索引` }, opt('', '---'), opt('PRIMARY'), opt('UNIQUE'), opt('INDEX'))),
+    keys && h('td', {}, h('input', { type: 'checkbox', name: n('ai'), 'aria-label': $t`自動遞增`, onchange: e => { if (e.target.checked) e.target.form.elements[n('key')].value = 'PRIMARY'; } })));
 }
-const colHead = (keys = true) => h('thead', {}, h('tr', {}, ['名稱', '型態', '長度/值', '預設值', '空值', ...(keys ? ['索引', 'A_I'] : [])].map(t => h('th', {}, t))));
+const colHead = (keys = true) => h('thead', {}, h('tr', {}, [$t`名稱`, $t`型態`, $t`長度/值`, $t`預設值`, $t`空值`, ...(keys ? [$t`索引`, 'A_I'] : [])].map(t => h('th', {}, t))));
 function colSQL(f, i) {
   const el = k => f.elements[k + i], type = el('type').value, len = el('len').value.trim() || (type === 'VARCHAR' ? '255' : ''), d = el('def').value.trim();
   return `${Q(el('name').value.trim())} ${type}${len ? `(${len})` : ''}${el('null').checked ? '' : ' NOT NULL'}${el('ai')?.checked ? ' AUTO_INCREMENT' : ''}${d ? ' DEFAULT ' + (/^(current_timestamp(\(\))?|null)$/i.test(d) ? d : E(d)) : ''}`;
@@ -199,11 +701,11 @@ function colSQL(f, i) {
 const VIEWS = {
   async 'server.databases'(s, out) {
     const names = await dbs();
-    out.append(h('h2', {}, '資料庫'),
-      say('這裡只看得到「同一個來源」的 IndexedDB。要檢視你的網站，請把 index.html 和 idb-sql.min.js 放到該網站底下（相同的通訊協定、網域與連接埠）再開啟。', 'info'),
-      form('建立新資料庫', f => act('CREATE DATABASE ' + Q(val(f, 'n')), [], `已建立資料庫 ${val(f, 'n')}。`, { db: val(f, 'n') }), h('div', { className: 'row' }, h('input', { name: 'n', required: true, placeholder: '資料庫名稱', 'aria-label': '資料庫名稱' }), Go('建立'), !names.includes('demo_shop') && B('建立範例資料庫 demo_shop', demo, 'b'))));
-    if (names.length) out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, '資料庫'), h('th', {}, '動作'))), h('tbody', {}, names.map(d => h('tr', {}, h('td', {}, A(d, { db: d })), h('td', { className: 'act' }, A('結構', { db: d }), A('匯出', { db: d, tab: 'export' }), B('刪除', () => dropDB(d), 'lk dg'))))))), h('p', { className: 'mut' }, `總計：${names.length}`));
-    else out.append(h('p', { className: 'mut' }, '這個來源還沒有任何資料庫。'));
+    out.append(h('h2', {}, $t`資料庫`),
+      say($t`這裡只看得到「同一個來源」的 IndexedDB。要檢視你的網站，請把 index.html 和 idb-sql.min.js 放到該網站底下（相同的通訊協定、網域與連接埠）再開啟。`, 'info'),
+      form($t`建立新資料庫`, f => act('CREATE DATABASE ' + Q(val(f, 'n')), [], $t`已建立資料庫 ${val(f, 'n')}。`, { db: val(f, 'n') }), h('div', { className: 'row' }, h('input', { name: 'n', required: true, placeholder: $t`資料庫名稱`, 'aria-label': $t`資料庫名稱` }), Go($t`建立`), !names.includes('demo_shop') && B($t`建立範例資料庫 demo_shop`, demo, 'b'))));
+    if (names.length) out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, $t`資料庫`), h('th', {}, $t`動作`))), h('tbody', {}, names.map(d => h('tr', {}, h('td', {}, A(d, { db: d })), h('td', { className: 'act' }, A($t`結構`, { db: d }), A($t`匯出`, { db: d, tab: 'export' }), B($t`刪除`, () => dropDB(d), 'lk dg'))))))), h('p', { className: 'mut' }, $t`總計：${names.length}`));
+    else out.append(h('p', { className: 'mut' }, $t`這個來源還沒有任何資料庫。`));
   },
 
   async 'db.structure'(s, out) {
@@ -212,33 +714,33 @@ const VIEWS = {
       const rows = [];
       for (const t of ts) {
         const [[c]] = await conn.query(`SELECT COUNT(*) AS n FROM ${Q(t)}`), d = await conn.describe(t), o = { db: s.db, table: t };
-        rows.push(h('tr', {}, h('td', {}, A(t, o), !d.managed && h('span', { className: 'tag', title: '由其他程式建立，欄位由資料推斷' }, '無結構描述')),
-          h('td', { className: 'act' }, A('瀏覽', o), A('結構', { ...o, tab: 'structure' }), A('搜尋', { ...o, tab: 'search' }), A('新增', { ...o, tab: 'insert' }), B('清空', () => ask(`確定要清空資料表 ${t}？所有資料都會刪除。`, `TRUNCATE TABLE ${Q(t)}`, [], `已清空 ${t}。`), 'lk dg'), B('刪除', () => ask(`確定要刪除資料表 ${t}？`, `DROP TABLE ${Q(t)}`, [], `已刪除 ${t}。`), 'lk dg')),
-          h('td', { className: 'n' }, c.n.toLocaleString()), h('td', {}, d.keyPath === null ? '（外部鍵 _key）' : [].concat(d.keyPath).join(', '), d.auto && h('span', { className: 'tag' }, 'A_I')), h('td', { className: 'n' }, d.indexes.length)));
+        rows.push(h('tr', {}, h('td', {}, A(t, o), !d.managed && h('span', { className: 'tag', title: $t`由其他程式建立，欄位由資料推斷` }, $t`無結構描述`)),
+          h('td', { className: 'act' }, A($t`瀏覽`, o), A($t`結構`, { ...o, tab: 'structure' }), A($t`搜尋`, { ...o, tab: 'search' }), A($t`新增`, { ...o, tab: 'insert' }), B($t`清空`, () => ask($t`確定要清空資料表 ${t}？所有資料都會刪除。`, `TRUNCATE TABLE ${Q(t)}`, [], $t`已清空 ${t}。`), 'lk dg'), B($t`刪除`, () => ask($t`確定要刪除資料表 ${t}？`, `DROP TABLE ${Q(t)}`, [], $t`已刪除 ${t}。`), 'lk dg')),
+          h('td', { className: 'n' }, c.n.toLocaleString()), h('td', {}, d.keyPath === null ? $t`（外部鍵 _key）` : [].concat(d.keyPath).join(', '), d.auto && h('span', { className: 'tag' }, 'A_I')), h('td', { className: 'n' }, d.indexes.length)));
       }
-      out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['資料表', '動作', '資料列數', '主鍵', '索引'].map(t => h('th', {}, t)))), h('tbody', {}, rows))), h('p', { className: 'mut' }, `${ts.length} 張資料表`));
-    } else out.append(h('p', {}, '資料庫裡沒有資料表。'));
+      out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, [$t`資料表`, $t`動作`, $t`資料列數`, $t`主鍵`, $t`索引`].map(t => h('th', {}, t)))), h('tbody', {}, rows))), h('p', { className: 'mut' }, $t`${ts.length} 張資料表`));
+    } else out.append(h('p', {}, $t`資料庫裡沒有資料表。`));
     let n = 4; const body = h('tbody', {}, [0, 1, 2, 3].map(i => colRow(i)));
-    const f = form('建立新資料表', f => {
+    const f = form($t`建立新資料表`, f => {
       const defs = [], pk = [], name = val(f, 'tn');
       for (let i = 0; i < n; i++) {
         if (!val(f, 'name' + i)) continue;
         defs.push(colSQL(f, i)); const k = f.elements['key' + i].value, c = Q(val(f, 'name' + i));
         if (k === 'PRIMARY') pk.push(c); else if (k) defs.push(`${k === 'UNIQUE' ? 'UNIQUE KEY' : 'INDEX'} (${c})`);
       }
-      if (!defs.length) { alert('請至少填寫一個欄位'); return; }
+      if (!defs.length) { alert($t`請至少填寫一個欄位`); return; }
       if (pk.length) defs.push(`PRIMARY KEY (${pk.join(', ')})`);
       // 失敗時不重畫，保留已填的內容
       const sql = `CREATE TABLE ${Q(name)} (\n  ${defs.join(',\n  ')}\n)`;
-      conn.query(sql).then(() => { flash = h('div', {}, say(`已建立資料表 ${name}。`), sqlBox(sql, s)); go({ db: s.db, table: name, tab: 'structure' }); }, e => { f.querySelector('.msg')?.remove(); f.prepend(say(errText(e), 'err')); });
-    }, h('div', { className: 'row' }, h('label', {}, '名稱：', h('input', { name: 'tn', required: true })), B('新增 1 個欄位', () => body.append(colRow(n++)), 'b')), h('div', { className: 'wrap' }, h('table', {}, colHead(), body)), Go('建立'));
+      conn.query(sql).then(() => { flash = h('div', {}, say($t`已建立資料表 ${name}。`), sqlBox(sql, s)); go({ db: s.db, table: name, tab: 'structure' }); }, e => { f.querySelector('.msg')?.remove(); f.prepend(say(errText(e), 'err')); });
+    }, h('div', { className: 'row' }, h('label', {}, $t`名稱：`, h('input', { name: 'tn', required: true })), B($t`新增 1 個欄位`, () => body.append(colRow(n++)), 'b')), h('div', { className: 'wrap' }, h('table', {}, colHead(), body)), Go($t`建立`));
     out.append(f); if (s.create) setTimeout(() => f.elements.tn.focus());
   },
 
   async 'table.browse'(s, out) {
     const d = await conn.describe(s.table), o = { db: s.db, table: s.table, where: s.where, sort: s.sort, dir: s.dir, per: s.per };
     const per = PER.includes(+s.per) ? +s.per : 25, T = Q(s.table), w = s.where ? ` WHERE ${s.where}` : '';
-    const bar = h('form', { className: 'bar', onsubmit: e => { e.preventDefault(); go({ ...o, where: val(e.target, 'w'), page: null }); } }, 'WHERE', h('input', { name: 'w', value: s.where || '', style: 'flex:1;min-width:160px', className: 'mono', placeholder: "例如 age > 20 AND name LIKE 'A%'", 'aria-label': 'WHERE 條件' }), Go('篩選'), s.where && A('清除', { ...o, where: null }));
+    const bar = h('form', { className: 'bar', onsubmit: e => { e.preventDefault(); go({ ...o, where: val(e.target, 'w'), page: null }); } }, 'WHERE', h('input', { name: 'w', value: s.where || '', style: 'flex:1;min-width:160px', className: 'mono', placeholder: $t`例如 age > 20 AND name LIKE 'A%'`, 'aria-label': $t`WHERE 條件` }), Go($t`篩選`), s.where && A($t`清除`, { ...o, where: null }));
     let total, sql, r;
     try {
       total = (await conn.query(`SELECT COUNT(*) AS n FROM ${T}${w}`))[0][0].n;
@@ -249,76 +751,70 @@ const VIEWS = {
       [r] = await conn.run(`SELECT _key, * ${tail}`);
     } catch (e) { out.append(say(errText(e), 'err'), bar); return; }
     const page = s.page, last = Math.max(0, Math.ceil(total / per) - 1), rows = r.matrix, keys = rows.map(x => x[0]);
-    out.append(say(total ? `正在顯示第 ${page * per} - ${page * per + rows.length - 1} 列（總計 ${total.toLocaleString()} 筆，查詢用了 ${secs(r.ms)} 秒。）` : `傳回空的查詢結果（即零列資料）。（查詢用了 ${secs(r.ms)} 秒。）`), sqlBox(sql, s), bar);
-    if (!total) { if (!s.where) out.append(h('p', {}, A('新增第一筆資料', { db: s.db, table: s.table, tab: 'insert' }))); return; }
+    out.append(say(total ? $t`正在顯示第 ${page * per} - ${page * per + rows.length - 1} 列（總計 ${total.toLocaleString()} 筆，查詢用了 ${secs(r.ms)} 秒。）` : $t`傳回空的查詢結果（即零列資料）。（查詢用了 ${secs(r.ms)} 秒。）`), sqlBox(sql, s), bar);
+    if (!total) { if (!s.where) out.append(h('p', {}, A($t`新增第一筆資料`, { db: s.db, table: s.table, tab: 'insert' }))); return; }
     const nb = (t, p, dis, lab) => h('button', { className: 'b', type: 'button', disabled: dis, 'aria-label': lab, onclick: () => go({ ...o, page: p }) }, t);
-    const pager = () => h('div', { className: 'bar' }, nb('<<', 0, page === 0, '第一頁'), nb('<', page - 1, page === 0, '上一頁'), h('select', { 'aria-label': '頁次', onchange: e => go({ ...o, page: e.target.value }) }, pages(page, last).map(p => opt(String(p), String(p + 1), String(page)))), `/ ${last + 1}`, nb('>', page + 1, page === last, '下一頁'), nb('>>', last, page === last, '最末頁'), h('span', { className: 'sp' }), h('label', {}, '資料列數：', h('select', { onchange: e => go({ ...o, per: e.target.value, page: null }) }, PER.map(n => opt(String(n), String(n), String(per))))));
+    const pager = () => h('div', { className: 'bar' }, nb('<<', 0, page === 0, $t`第一頁`), nb('<', page - 1, page === 0, $t`上一頁`), h('select', { 'aria-label': $t`頁次`, onchange: e => go({ ...o, page: e.target.value }) }, pages(page, last).map(p => opt(String(p), String(p + 1), String(page)))), `/ ${last + 1}`, nb('>', page + 1, page === last, $t`下一頁`), nb('>>', last, page === last, $t`最末頁`), h('span', { className: 'sp' }), h('label', {}, $t`資料列數：`, h('select', { onchange: e => go({ ...o, per: e.target.value, page: null }) }, PER.map(n => opt(String(n), String(n), String(per))))));
     const pk = [].concat(d.keyPath ?? []), sel = new Set(), names = r.fields.slice(1).map(f => f.name);
-    const boxes = [], multi = B('刪除', () => ask(`確定要刪除選取的 ${sel.size} 筆資料？`, `DELETE FROM ${T} WHERE _key IN (?)`, [[...sel].map(i => keys[i])], x => `已刪除 ${x.affectedRows} 筆資料。`), 'b dg');
+    const boxes = [], multi = B($t`刪除`, () => ask($t`確定要刪除選取的 ${sel.size} 筆資料？`, `DELETE FROM ${T} WHERE _key IN (?)`, [[...sel].map(i => keys[i])], x => $t`已刪除 ${x.affectedRows} 筆資料。`), 'b dg');
     const sync = () => { multi.disabled = !sel.size; allBox.checked = sel.size === rows.length; allBox.indeterminate = sel.size > 0 && sel.size < rows.length; };
     const allBox = h('input', { type: 'checkbox', onchange: e => { boxes.forEach((b, i) => { b.checked = e.target.checked; e.target.checked ? sel.add(i) : sel.delete(i); }); sync(); } });
     const known = n => d.managed || n !== '_key';
-    const head = h('tr', {}, h('th', { colSpan: 2 }, '動作'), names.map(n => { const on = s.sort === n; return h('th', { 'aria-sort': on ? (s.dir === 'desc' ? 'descending' : 'ascending') : null }, A(n + (on ? (s.dir === 'desc' ? ' ▼' : ' ▲') : ''), { ...o, sort: n, dir: on && s.dir !== 'desc' ? 'desc' : null }), pk.includes(n) && ' 🔑'); }));
+    const head = h('tr', {}, h('th', { colSpan: 2 }, $t`動作`), names.map(n => { const on = s.sort === n; return h('th', { 'aria-sort': on ? (s.dir === 'desc' ? 'descending' : 'ascending') : null }, A(n + (on ? (s.dir === 'desc' ? ' ▼' : ' ▲') : ''), { ...o, sort: n, dir: on && s.dir !== 'desc' ? 'desc' : null }), pk.includes(n) && ' 🔑'); }));
     const body = rows.map((row, i) => {
-      const box = h('input', { type: 'checkbox', 'aria-label': `選取第 ${i + 1} 列`, onchange: e => { e.target.checked ? sel.add(i) : sel.delete(i); sync(); } }); boxes.push(box);
+      const box = h('input', { type: 'checkbox', 'aria-label': $t`選取第 ${i + 1} 列`, onchange: e => { e.target.checked ? sel.add(i) : sel.delete(i); sync(); } }); boxes.push(box);
       const rec = () => Object.fromEntries(names.map((n, j) => [n, row[j + 1]]));
-      return h('tr', {}, h('td', {}, box), h('td', { className: 'act' }, B('編輯', () => rowForm(s, d, rec(), keys[i], 'edit')), B('複製', () => rowForm(s, d, rec(), keys[i], 'copy')), B('刪除', () => ask('確定要刪除這筆資料？', `DELETE FROM ${T} WHERE _key = ?`, [keys[i]], '已刪除 1 筆資料。'), 'lk dg')),
+      return h('tr', {}, h('td', {}, box), h('td', { className: 'act' }, B($t`編輯`, () => rowForm(s, d, rec(), keys[i], 'edit')), B($t`複製`, () => rowForm(s, d, rec(), keys[i], 'copy')), B($t`刪除`, () => ask($t`確定要刪除這筆資料？`, `DELETE FROM ${T} WHERE _key = ?`, [keys[i]], $t`已刪除 1 筆資料。`), 'lk dg')),
         names.map((n, j) => {
           const v = row[j + 1], td = cell(v);
           if (known(n) && !isBin(v)) { td.tabIndex = 0; const ed = () => inline(td, s, d, n, v, keys[i]); td.addEventListener('dblclick', ed); td.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === td) { e.preventDefault(); ed(); } }); }
           return td;
         }));
     });
-    out.append(pager(), h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, head), h('tbody', {}, body))), h('div', { className: 'bar' }, h('label', {}, allBox, ' 全選'), h('span', { className: 'mut' }, '已選取項目：'), multi, h('span', { className: 'sp' }), h('span', { className: 'mut' }, '雙擊儲存格可直接編輯')), pager());
+    out.append(pager(), h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, head), h('tbody', {}, body))), h('div', { className: 'bar' }, h('label', {}, allBox, $t` 全選`), h('span', { className: 'mut' }, $t`已選取項目：`), multi, h('span', { className: 'sp' }), h('span', { className: 'mut' }, $t`雙擊儲存格可直接編輯`)), pager());
     sync();
   },
 
   async 'table.structure'(s, out) {
     const d = await conn.describe(s.table), T = Q(s.table), desc = await all('DESCRIBE ' + T);
-    if (!d.managed) out.append(say('這張表是由其他程式建立的，沒有欄位定義。以下欄位由前 200 筆資料推斷，寫入時不檢查型別。', 'info'));
-    out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['#', '名稱', '型態', '空值', '預設值', '額外資訊', d.managed && '動作'].filter(Boolean).map(t => h('th', {}, t)))), h('tbody', {}, desc.map((c, i) => h('tr', {}, h('td', { className: 'n' }, i + 1), h('td', {}, h('b', {}, c.Field), c.Key === 'PRI' ? ' 🔑' : c.Key ? h('span', { className: 'tag' }, c.Key === 'UNI' ? '唯一' : '索引') : ''), h('td', {}, c.Type, d.columns[i].mixed && h('span', { className: 'tag' }, '混合型別')), h('td', {}, c.Null === 'YES' ? '是' : '否'), h('td', {}, c.Default === null ? h('span', { className: 'nul' }, c.Null === 'YES' ? 'NULL' : '無') : text(c.Default)), h('td', {}, c.Extra),
-      d.managed && h('td', { className: 'act' }, c.Key !== 'PRI' && B('刪除', () => ask(`確定要刪除欄位 ${c.Field}？該欄位的資料會一併刪除。`, `ALTER TABLE ${T} DROP COLUMN ${Q(c.Field)}`, [], `已刪除欄位 ${c.Field}。`), 'lk dg'))))))));
-    if (d.managed) out.append(form('新增欄位', f => { if (val(f, 'name0')) act(`ALTER TABLE ${T} ADD COLUMN ${colSQL(f, 0)}`, [], `已新增欄位 ${val(f, 'name0')}。`); }, h('div', { className: 'wrap' }, h('table', {}, colHead(false), h('tbody', {}, colRow(0, false)))), Go('新增')));
+    if (!d.managed) out.append(say($t`這張表是由其他程式建立的，沒有欄位定義。以下欄位由前 200 筆資料推斷，寫入時不檢查型別。`, 'info'));
+    out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['#', $t`名稱`, $t`型態`, $t`空值`, $t`預設值`, $t`額外資訊`, d.managed && $t`動作`].filter(Boolean).map(t => h('th', {}, t)))), h('tbody', {}, desc.map((c, i) => h('tr', {}, h('td', { className: 'n' }, i + 1), h('td', {}, h('b', {}, c.Field), c.Key === 'PRI' ? ' 🔑' : c.Key ? h('span', { className: 'tag' }, c.Key === 'UNI' ? $t`唯一` : $t`索引`) : ''), h('td', {}, c.Type, d.columns[i].mixed && h('span', { className: 'tag' }, $t`混合型別`)), h('td', {}, c.Null === 'YES' ? $t`是` : $t`否`), h('td', {}, c.Default === null ? h('span', { className: 'nul' }, c.Null === 'YES' ? 'NULL' : $t`無`) : text(c.Default)), h('td', {}, c.Extra),
+      d.managed && h('td', { className: 'act' }, c.Key !== 'PRI' && B($t`刪除`, () => ask($t`確定要刪除欄位 ${c.Field}？該欄位的資料會一併刪除。`, `ALTER TABLE ${T} DROP COLUMN ${Q(c.Field)}`, [], $t`已刪除欄位 ${c.Field}。`), 'lk dg'))))))));
+    if (d.managed) out.append(form($t`新增欄位`, f => { if (val(f, 'name0')) act(`ALTER TABLE ${T} ADD COLUMN ${colSQL(f, 0)}`, [], $t`已新增欄位 ${val(f, 'name0')}。`); }, h('div', { className: 'wrap' }, h('table', {}, colHead(false), h('tbody', {}, colRow(0, false)))), Go($t`新增`)));
     const idx = [...(d.keyPath !== null ? [{ name: 'PRIMARY', keyPath: d.keyPath, unique: true }] : []), ...d.indexes];
-    out.append(h('h3', {}, '索引'), idx.length ? h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['鍵名', '欄位', '唯一', 'multiEntry', '動作'].map(t => h('th', {}, t)))), h('tbody', {}, idx.map(x => h('tr', {}, h('td', {}, x.name), h('td', {}, [].concat(x.keyPath).join(', ')), h('td', {}, x.unique ? '是' : '否'), h('td', {}, x.multiEntry ? '是' : '否'), h('td', {}, x.name !== 'PRIMARY' && B('刪除', () => ask(`確定要刪除索引 ${x.name}？`, `DROP INDEX ${Q(x.name)} ON ${T}`, [], `已刪除索引 ${x.name}。`), 'lk dg'))))))) : h('p', { className: 'mut' }, '沒有定義索引。'),
-      form('新增索引', f => {
+    out.append(h('h3', {}, $t`索引`), idx.length ? h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, [$t`鍵名`, $t`欄位`, $t`唯一`, 'multiEntry', $t`動作`].map(t => h('th', {}, t)))), h('tbody', {}, idx.map(x => h('tr', {}, h('td', {}, x.name), h('td', {}, [].concat(x.keyPath).join(', ')), h('td', {}, x.unique ? $t`是` : $t`否`), h('td', {}, x.multiEntry ? $t`是` : $t`否`), h('td', {}, x.name !== 'PRIMARY' && B($t`刪除`, () => ask($t`確定要刪除索引 ${x.name}？`, `DROP INDEX ${Q(x.name)} ON ${T}`, [], $t`已刪除索引 ${x.name}。`), 'lk dg'))))))) : h('p', { className: 'mut' }, $t`沒有定義索引。`),
+      form($t`新增索引`, f => {
         const cols = val(f, 'cols').split(',').map(c => c.trim()).filter(Boolean); if (!cols.length) return;
-        act(`CREATE ${f.elements.u.checked ? 'UNIQUE ' : ''}INDEX ${Q(val(f, 'n') || cols.join('_'))} ON ${T} (${cols.map(c => c.split('.').map(Q).join('.')).join(', ')})`, [], '已新增索引。');
-      }, h('div', { className: 'row' }, h('input', { name: 'n', placeholder: '索引名稱（可省略）', 'aria-label': '索引名稱' }), h('input', { name: 'cols', required: true, placeholder: '欄位，以逗號分隔', 'aria-label': '欄位' }), h('label', {}, h('input', { type: 'checkbox', name: 'u' }), ' 唯一'), Go('新增'))),
-      h('h3', {}, '建表語法'), h('div', { className: 'sql' }, h('pre', {}, (await conn.run('SHOW CREATE TABLE ' + T))[0].matrix[0][1])));
+        act(`CREATE ${f.elements.u.checked ? 'UNIQUE ' : ''}INDEX ${Q(val(f, 'n') || cols.join('_'))} ON ${T} (${cols.map(c => c.split('.').map(Q).join('.')).join(', ')})`, [], $t`已新增索引。`);
+      }, h('div', { className: 'row' }, h('input', { name: 'n', placeholder: $t`索引名稱（可省略）`, 'aria-label': $t`索引名稱` }), h('input', { name: 'cols', required: true, placeholder: $t`欄位，以逗號分隔`, 'aria-label': $t`欄位` }), h('label', {}, h('input', { type: 'checkbox', name: 'u' }), $t` 唯一`), Go($t`新增`))),
+      h('h3', {}, $t`建表語法`), h('div', { className: 'sql' }, code((await conn.run('SHOW CREATE TABLE ' + T))[0].matrix[0][1])));
   },
 
   async sql(s, out) {
     const d = s.table ? await conn.describe(s.table) : null, T = s.table && Q(s.table);
     const cols = d ? d.columns.map(c => c.name) : [], cq = cols.map(Q);
-    const ta = h('textarea', { rows: 10, spellcheck: false, 'aria-label': 'SQL', value: s.q ?? (T ? `SELECT * FROM ${T} WHERE 1` : s.db ? '' : 'SHOW DATABASES') }), res = h('div');
-    const put = t => { ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, 'end'); ta.focus(); };
-    const set = t => { ta.value = t; ta.focus(); };
-    const hist = h('select', { 'aria-label': '歷史查詢', onchange: e => { if (e.target.value !== '') set(store.get('hist', [])[+e.target.value]); e.target.value = ''; } });
-    const fill = () => hist.replaceChildren(opt('', '歷史查詢…'), ...store.get('hist', []).map((q, i) => opt(String(i), q.replace(/\s+/g, ' ').slice(0, 80))));
+    const ed = sqlEditor({ value: s.q ?? (T ? `SELECT * FROM ${T} WHERE 1` : s.db ? '' : 'SHOW DATABASES'), label: 'SQL', db: () => s.db, onrun: sql => run(sql) }), { ta } = ed, res = h('div');
+    const put = ed.insert, set = ed.set;
+    const hist = h('select', { 'aria-label': $t`歷史查詢`, onchange: e => { if (e.target.value !== '') set(store.get('hist', [])[+e.target.value]); e.target.value = ''; } });
+    const fill = () => hist.replaceChildren(opt('', $t`歷史查詢…`), ...store.get('hist', []).map((q, i) => opt(String(i), q.replace(/\s+/g, ' ').slice(0, 80))));
     fill();
-    const run = async () => {
-      const sql = ta.value.trim(); if (!sql) return;
+    const run = async only => {
+      const sql = (only ?? (ed.picked() || ta.value)).trim(); if (!sql || btn.disabled) return;
       btn.disabled = true; res.replaceChildren();
       store.set('hist', [sql, ...store.get('hist', []).filter(q => q !== sql)].slice(0, 30)); fill();
       let list, err; const before = conn.database;
       try { list = await conn.run(sql); } catch (e) { err = e; list = e.done || []; }
-      for (const r of list) {
-        if (r.fields) res.append(say(r.matrix.length ? `正在顯示 ${Math.min(1000, r.matrix.length)} 列（總計 ${r.matrix.length.toLocaleString()} 筆，查詢用了 ${secs(r.ms)} 秒。）` : `傳回空的查詢結果（即零列資料）。（查詢用了 ${secs(r.ms)} 秒。）`), sqlBox(r.sql, s), r.matrix.length ? grid(r.fields, r.matrix.slice(0, 1000)) : '');
-        else res.append(say(`影響了 ${r.result.affectedRows} 列。${r.result.insertId ? `新增資料列的 id：${text(r.result.insertId)}。` : ''}（查詢用了 ${secs(r.ms)} 秒。）`), sqlBox(r.sql, s));
-      }
-      if (err) res.append(say(errText(err), 'err'), err.sql ? sqlBox(err.sql, s) : '');
+      showResults(res, list, err, s);
       btn.disabled = false;
       if (conn.database && conn.database !== before) { open.add(conn.database); if (list.at(-1)?.type === 'use') return go({ db: conn.database, tab: 'sql' }); }
       tree();
     };
-    const btn = B('執行', run, 'b');
-    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } });
+    const btn = B($t`執行`, () => run(), 'b');
     const where = d && (d.keyPath === null ? '_key = 1' : [].concat(d.keyPath).map(k => `${k.split('.').map(Q).join('.')} = 1`).join(' AND '));
-    out.append(h('fieldset', {}, h('legend', {}, s.table ? `在資料表 ${s.table} 執行 SQL 查詢` : s.db ? `在資料庫 ${s.db} 執行 SQL 查詢` : '在伺服器執行 SQL 查詢'),
-      h('div', { className: d ? 'two' : '' }, ta, d && h('select', { size: 8, 'aria-label': '欄位（雙擊插入）', title: '雙擊插入欄位名稱', ondblclick: e => { if (e.target.value) put(Q(e.target.value)); } }, cols.map(c => opt(c)))),
-      h('div', { className: 'row' }, d && [B('SELECT *', () => set(`SELECT * FROM ${T} WHERE 1`), 'b'), B('SELECT', () => set(`SELECT ${cq.join(', ') || '*'} FROM ${T} WHERE 1`), 'b'), B('INSERT', () => set(`INSERT INTO ${T} (${cq.join(', ')}) VALUES (${cols.map((_, i) => `'[值${i + 1}]'`).join(', ')})`), 'b'), B('UPDATE', () => set(`UPDATE ${T} SET ${cq.map((c, i) => `${c} = '[值${i + 1}]'`).join(', ')} WHERE ${where}`), 'b'), B('DELETE', () => set(`DELETE FROM ${T} WHERE ${where}`), 'b')], B('清除', () => set(''), 'b'), hist),
-      h('div', { className: 'row' }, btn, h('span', { className: 'mut' }, 'Ctrl / ⌘ + Enter 執行，多個敘述以分號隔開'))), res);
+    out.append(h('fieldset', {}, h('legend', {}, s.table ? $t`在資料表 ${s.table} 執行 SQL 查詢` : s.db ? $t`在資料庫 ${s.db} 執行 SQL 查詢` : $t`在伺服器執行 SQL 查詢`),
+      h('div', { className: d ? 'two' : '' }, ed.el, d && h('select', { size: 8, 'aria-label': $t`欄位（雙擊插入）`, title: $t`雙擊插入欄位名稱`, ondblclick: e => { if (e.target.value) put(Q(e.target.value)); } }, cols.map(c => opt(c)))),
+      h('div', { className: 'row' }, d && [B('SELECT *', () => set(`SELECT * FROM ${T} WHERE 1`), 'b'), B('SELECT', () => set(`SELECT ${cq.join(', ') || '*'} FROM ${T} WHERE 1`), 'b'), B('INSERT', () => set(`INSERT INTO ${T} (${cq.join(', ')}) VALUES (${cols.map((_, i) => $t`'[值${i + 1}]'`).join(', ')})`), 'b'), B('UPDATE', () => set(`UPDATE ${T} SET ${cq.map((c, i) => $t`${c} = '[值${i + 1}]'`).join(', ')} WHERE ${where}`), 'b'), B('DELETE', () => set(`DELETE FROM ${T} WHERE ${where}`), 'b')], B($t`清除`, () => set(''), 'b'), hist),
+      h('div', { className: 'row' }, btn, B($t`執行目前區塊`, ed.runBlock, 'b'), h('span', { className: 'mut' }, $t`Ctrl / ⌘ + Enter 執行，多個敘述以分號隔開`, lang === 'en' ? '. ' : '。', $t`有選取文字時只執行選取的部分`, h('br'), $t`Ctrl / ⌘ + Shift + Enter 執行游標所在區塊，Ctrl / ⌘ + / 切換註解`))), res);
     if (s.run) { await run(); }
   },
 
@@ -326,7 +822,7 @@ const VIEWS = {
     const d = await conn.describe(s.table), cols = [...(d.keyPath === null ? [{ name: '_key', type: '' }] : []), ...d.columns];
     const OP = ['=', '!=', '>', '>=', '<', '<=', 'LIKE', 'LIKE %...%', 'NOT LIKE', 'IN (...)', 'BETWEEN', 'IS NULL', 'IS NOT NULL'];
     const lit = (v, c) => c.type === '' || !d.managed ? (v.trim() !== '' && !isNaN(v) ? String(Number(v)) : E(v)) : E(v);
-    out.append(form('以範例查詢（全部條件都要符合）', f => {
+    out.append(form($t`以範例查詢（全部條件都要符合）`, f => {
       const w = [];
       cols.forEach((c, i) => {
         const op = f.elements['o' + i].value, v = f.elements['v' + i].value, n = Q(c.name);
@@ -339,54 +835,54 @@ const VIEWS = {
         else w.push(`${n} ${op} ${lit(v, c)}`);
       });
       go({ db: s.db, table: s.table, tab: 'browse', where: w.join(' AND ') });
-    }, h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['欄位', '型態', '運算子', '值'].map(t => h('th', {}, t)))), h('tbody', {}, cols.map((c, i) => h('tr', {}, h('td', {}, c.name), h('td', { className: 'mut' }, c.type.toLowerCase()), h('td', {}, h('select', { name: 'o' + i, 'aria-label': c.name + ' 運算子' }, OP.map(x => opt(x, x, c.type.includes('TEXT') || c.type === 'VARCHAR' ? 'LIKE %...%' : '=')))), h('td', {}, h('input', { name: 'v' + i, size: 32, 'aria-label': c.name + ' 的值' }))))))), h('p', { className: 'mut' }, 'IN 與 BETWEEN 的多個值以逗號分隔。'), Go()));
+    }, h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, [$t`欄位`, $t`型態`, $t`運算子`, $t`值`].map(t => h('th', {}, t)))), h('tbody', {}, cols.map((c, i) => h('tr', {}, h('td', {}, c.name), h('td', { className: 'mut' }, c.type.toLowerCase()), h('td', {}, h('select', { name: 'o' + i, 'aria-label': c.name + $t` 運算子` }, OP.map(x => opt(x, x, c.type.includes('TEXT') || c.type === 'VARCHAR' ? 'LIKE %...%' : '=')))), h('td', {}, h('input', { name: 'v' + i, size: 32, 'aria-label': c.name + $t` 的值` }))))))), h('p', { className: 'mut' }, $t`IN 與 BETWEEN 的多個值以逗號分隔。`), Go()));
   },
 
   async 'table.insert'(s, out) { out.append(buildForm(s, await conn.describe(s.table), {}, undefined, 'insert')); },
 
   async export(s, out) {
     const ts = s.table ? [s.table] : await tables();
-    if (!ts.length) { out.append(h('p', {}, '沒有可匯出的資料表。')); return; }
-    const f = form(s.table ? `匯出資料表 ${s.table}` : `匯出資料庫 ${s.db}`, async f => {
+    if (!ts.length) { out.append(h('p', {}, $t`沒有可匯出的資料表。`)); return; }
+    const f = form(s.table ? $t`匯出資料表 ${s.table}` : $t`匯出資料庫 ${s.db}`, async f => {
       f.querySelectorAll('.msg').forEach(m => m.remove());
-      try { const w = await doExport(s, ts.filter((t, i) => s.table || f.elements['t' + i].checked), f.elements.fmt.value); f.append(say('已產生檔案。' + (w ? `\n${w}` : ''), w ? 'info' : '')); } catch (e) { f.append(say(errText(e), 'err')); }
-    }, h('div', { className: 'row' }, h('label', {}, '格式：', h('select', { name: 'fmt' }, opt('sql', 'SQL'), opt('json', 'JSON'), s.table && opt('csv', 'CSV')))),
-      !s.table && ts.map((t, i) => h('div', {}, h('label', {}, h('input', { type: 'checkbox', name: 't' + i, checked: true }), ' ' + t))), h('div', { className: 'row' }, Go('匯出')));
+      try { const w = await doExport(s, ts.filter((t, i) => s.table || f.elements['t' + i].checked), f.elements.fmt.value); f.append(say($t`已產生檔案。` + (w ? `\n${w}` : ''), w ? 'info' : '')); } catch (e) { f.append(say(errText(e), 'err')); }
+    }, h('div', { className: 'row' }, h('label', {}, $t`格式：`, h('select', { name: 'fmt' }, opt('sql', 'SQL'), opt('json', 'JSON'), s.table && opt('csv', 'CSV')))),
+      !s.table && ts.map((t, i) => h('div', {}, h('label', {}, h('input', { type: 'checkbox', name: 't' + i, checked: true }), ' ' + t))), h('div', { className: 'row' }, Go($t`匯出`)));
     out.append(f);
   },
 
   async import(s, out) {
-    out.append(form(s.table ? `匯入到資料表 ${s.table}` : `匯入到資料庫 ${s.db}`, async f => {
+    out.append(form(s.table ? $t`匯入到資料表 ${s.table}` : $t`匯入到資料庫 ${s.db}`, async f => {
       const file = f.elements.file.files[0]; if (!file) return;
       try {
         const txt = (await file.text()).replace(/^\uFEFF/, '');
-        if (/\.sql$/i.test(file.name)) { const r = await conn.run(txt); flash = say(`匯入成功，執行了 ${r.length} 個敘述。`); return go({ db: conn.database }); }
+        if (/\.sql$/i.test(file.name)) { const r = await conn.run(txt); flash = say($t`匯入成功，執行了 ${r.length} 個敘述。`); return go({ db: conn.database }); }
         const j = JSON.parse(txt), map = Array.isArray(j) ? { [s.table || '']: j } : j; let n = 0;
-        if (Array.isArray(j) && !s.table) throw new Error('JSON 陣列要在資料表的「匯入」分頁匯入');
-        if (s.table && !Array.isArray(j)) throw new Error('匯入資料表需要物件陣列的 JSON');
+        if (Array.isArray(j) && !s.table) throw new Error($t`JSON 陣列要在資料表的「匯入」分頁匯入`);
+        if (s.table && !Array.isArray(j)) throw new Error($t`匯入資料表需要物件陣列的 JSON`);
         const have = await tables(), miss = Object.keys(map).filter(t => !have.includes(t));
-        if (miss.length) throw new Error(`資料表不存在，請先建立：${miss.join('、')}`);
+        if (miss.length) throw new Error($t`資料表不存在，請先建立：${miss.join($t`、`)}`);
         if (!s.table) await conn.query('SET FOREIGN_KEY_CHECKS = 0'); // 多張表不一定依父子順序排列
         for (const t in map) if (map[t].length) n += (await conn.query(`INSERT INTO ${Q(t)} SET ?`, [map[t]]))[0].affectedRows;
-        flash = say(`匯入成功，新增了 ${n} 筆資料。`); go({ db: s.db, table: s.table });
-      } catch (e) { flash = say((e.done?.length ? `前 ${e.done.length} 個敘述已執行，之後失敗：\n` : '') + (e.code ? errText(e) : e.message), 'err'); render(); }
+        flash = say($t`匯入成功，新增了 ${n} 筆資料。`); go({ db: s.db, table: s.table });
+      } catch (e) { flash = say((e.done?.length ? $t`前 ${e.done.length} 個敘述已執行，之後失敗：\n` : '') + (e.code ? errText(e) : e.message), 'err'); render(); }
       finally { await conn.query('SET FOREIGN_KEY_CHECKS = 1'); }
-    }, h('p', {}, s.table ? '接受 .json（物件陣列）或 .sql。' : '接受 .sql，或本工具匯出的 .json（資料表須已存在）。'), h('div', { className: 'row' }, h('input', { type: 'file', name: 'file', accept: '.sql,.json', required: true, 'aria-label': '檔案' }), Go('匯入'))));
+    }, h('p', {}, s.table ? $t`接受 .json（物件陣列）或 .sql。` : $t`接受 .sql，或本工具匯出的 .json（資料表須已存在）。`), h('div', { className: 'row' }, h('input', { type: 'file', name: 'file', accept: '.sql,.json', required: true, 'aria-label': $t`檔案` }), Go($t`匯入`))));
   },
 
   async 'db.ops'(s, out) {
-    out.append(h('fieldset', {}, h('legend', {}, '刪除資料或資料庫'), B(`刪除資料庫 ${s.db} (DROP)`, () => dropDB(s.db), 'lk dg')));
+    out.append(h('fieldset', {}, h('legend', {}, $t`刪除資料或資料庫`), B($t`刪除資料庫 ${s.db} (DROP)`, () => dropDB(s.db), 'lk dg')));
   },
   async 'table.ops'(s, out) {
     const T = Q(s.table), o = { db: s.db };
-    out.append(form('重新命名資料表', f => { const n = val(f, 'n'); if (n !== s.table) conn.query(`ALTER TABLE ${T} RENAME TO ${Q(n)}`).then(() => { flash = say(`已重新命名為 ${n}。`); go({ ...o, table: n, tab: 'ops' }); }, e => { flash = say(errText(e), 'err'); render(); }); }, h('div', { className: 'row' }, h('input', { name: 'n', required: true, value: s.table, 'aria-label': '新名稱' }), Go())),
-      h('fieldset', {}, h('legend', {}, '刪除資料或資料表'), h('p', {}, B('清空資料表 (TRUNCATE)', () => ask(`確定要清空資料表 ${s.table}？所有資料都會刪除。`, `TRUNCATE TABLE ${T}`, [], `已清空 ${s.table}。`), 'lk dg')), h('p', {}, B('刪除資料表 (DROP)', () => ask(`確定要刪除資料表 ${s.table}？`, `DROP TABLE ${T}`, [], `已刪除 ${s.table}。`, o), 'lk dg'))));
+    out.append(form($t`重新命名資料表`, f => { const n = val(f, 'n'); if (n !== s.table) conn.query(`ALTER TABLE ${T} RENAME TO ${Q(n)}`).then(() => { flash = say($t`已重新命名為 ${n}。`); go({ ...o, table: n, tab: 'ops' }); }, e => { flash = say(errText(e), 'err'); render(); }); }, h('div', { className: 'row' }, h('input', { name: 'n', required: true, value: s.table, 'aria-label': $t`新名稱` }), Go())),
+      h('fieldset', {}, h('legend', {}, $t`刪除資料或資料表`), h('p', {}, B($t`清空資料表 (TRUNCATE)`, () => ask($t`確定要清空資料表 ${s.table}？所有資料都會刪除。`, `TRUNCATE TABLE ${T}`, [], $t`已清空 ${s.table}。`), 'lk dg')), h('p', {}, B($t`刪除資料表 (DROP)`, () => ask($t`確定要刪除資料表 ${s.table}？`, `DROP TABLE ${T}`, [], $t`已刪除 ${s.table}。`, o), 'lk dg'))));
   },
 };
 const pages = (p, last) => { const s = new Set([0, last]); for (let i = Math.max(0, p - 50); i <= Math.min(last, p + 50); i++) s.add(i); for (let i = 0; i <= last; i += Math.max(1, Math.ceil(last / 50))) s.add(i); return [...s].sort((a, b) => a - b); };
 async function dropDB(d) {
-  if (!confirm(`確定要刪除資料庫 ${d}？裡面所有資料表都會刪除，無法復原。`)) return;
-  await act('DROP DATABASE ' + Q(d), [], `已刪除資料庫 ${d}。`, {});
+  if (!confirm($t`確定要刪除資料庫 ${d}？裡面所有資料表都會刪除，無法復原。`)) return;
+  await act('DROP DATABASE ' + Q(d), [], $t`已刪除資料庫 ${d}。`, {});
 }
 
 /* ── 儲存格直接編輯 ── */
@@ -399,8 +895,8 @@ function inline(td, s, d, n, v, key) {
   const save = async () => {
     if (done) return; if (ta.value === was) return close();
     done = true; let nv;
-    try { nv = parseVal(ta.value, v, d.managed); } catch (e) { flash = say(`${n}：${e.message}`, 'err'); return render(); }
-    await act(`UPDATE ${Q(s.table)} SET ${Q(n)} = ? WHERE _key = ?`, [nv, key], x => `已更新 ${x.changedRows} 筆資料。`);
+    try { nv = parseVal(ta.value, v, d.managed); } catch (e) { flash = say($t`${n}：${e.message}`, 'err'); return render(); }
+    await act(`UPDATE ${Q(s.table)} SET ${Q(n)} = ? WHERE _key = ?`, [nv, key], x => $t`已更新 ${x.changedRows} 筆資料。`);
   };
   ta.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { close(); td.focus(); } if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save(); } });
   ta.addEventListener('blur', save);
@@ -408,12 +904,12 @@ function inline(td, s, d, n, v, key) {
 }
 
 /* ── 新增／編輯表單 ── */
-function rowForm(s, d, rec, key, mode) { $('#view').replaceChildren(h('h2', {}, mode === 'edit' ? '編輯資料列' : '複製為新資料列'), buildForm(s, d, rec, key, mode)); $('main').scrollTop = 0; }
+function rowForm(s, d, rec, key, mode) { $('#view').replaceChildren(h('h2', {}, mode === 'edit' ? $t`編輯資料列` : $t`複製為新資料列`), buildForm(s, d, rec, key, mode)); $('main').scrollTop = 0; }
 function buildForm(s, d, rec, key, mode) {
   const T = Q(s.table), back = { db: s.db, table: s.table, tab: 'browse', where: s.where, sort: s.sort, dir: s.dir, per: s.per, page: s.page };
   const finish = async (f, sql, params, msg) => {
     f.querySelector('.msg')?.remove();
-    try { const [r] = await conn.query(sql, params); flash = h('div', {}, say(msg(r)), h('div', { className: 'sql' }, h('pre', {}, sql))); go(mode === 'insert' ? { db: s.db, table: s.table, tab: 'browse' } : back); }
+    try { const [r] = await conn.query(sql, params); flash = h('div', {}, say(msg(r)), h('div', { className: 'sql' }, code(sql))); go(mode === 'insert' ? { db: s.db, table: s.table, tab: 'browse' } : back); }
     catch (e) { f.prepend(say(errText(e), 'err')); }
   };
   if (!d.managed && mode !== 'edit') { // 沒有欄位定義：直接輸入 JSON
@@ -421,26 +917,26 @@ function buildForm(s, d, rec, key, mode) {
     if (d.auto && typeof d.keyPath === 'string') delete r[d.keyPath];
     for (const k in r) if (isNil(r[k])) delete r[k];
     const tpl = mode === 'copy' ? ('_value' in r ? r._value : r) : Object.fromEntries(d.columns.filter(c => !(c.auto)).map(c => [c.name, c.type === 'INT' || c.type === 'DOUBLE' ? 0 : c.type === 'BOOLEAN' ? false : c.type === 'JSON' ? null : '']));
-    return form(`新增到 ${s.table}`, f => {
+    return form($t`新增到 ${s.table}`, f => {
       let v; f.querySelector('.msg')?.remove();
-      try { v = JSON.parse(f.elements.j.value); } catch { f.prepend(say('JSON 格式不正確', 'err')); return; }
+      try { v = JSON.parse(f.elements.j.value); } catch { f.prepend(say($t`JSON 格式不正確`, 'err')); return; }
       const o = v !== null && typeof v === 'object' && !Array.isArray(v) ? v : { _value: v };
       if (outKey && val(f, 'k')) o._key = parseVal(val(f, 'k'), null, false);
-      finish(f, `INSERT INTO ${T} SET ?`, [o], () => '已新增 1 筆資料。');
-    }, outKey && h('div', { className: 'row' }, h('label', {}, '主鍵 _key：', h('input', { name: 'k', required: !d.auto, placeholder: d.auto ? '留空自動編號' : '數字會存為數字，加引號為字串' }))), h('p', { className: 'mut' }, '這張表沒有欄位定義，請輸入整筆紀錄的 JSON。'), h('textarea', { name: 'j', rows: 14, spellcheck: false, 'aria-label': 'JSON', value: JSON.stringify(tpl, null, 2) }), h('div', { className: 'row' }, Go('新增')));
+      finish(f, `INSERT INTO ${T} SET ?`, [o], () => $t`已新增 1 筆資料。`);
+    }, outKey && h('div', { className: 'row' }, h('label', {}, $t`主鍵 _key：`, h('input', { name: 'k', required: !d.auto, placeholder: d.auto ? $t`留空自動編號` : $t`數字會存為數字，加引號為字串` }))), h('p', { className: 'mut' }, $t`這張表沒有欄位定義，請輸入整筆紀錄的 JSON。`), h('textarea', { name: 'j', rows: 14, spellcheck: false, 'aria-label': 'JSON', value: JSON.stringify(tpl, null, 2) }), h('div', { className: 'row' }, Go($t`新增`)));
   }
   const cols = d.managed ? d.columns : Object.keys(rec).filter(n => n !== '_key').map(n => ({ name: n, type: d.columns.find(c => c.name === n)?.type || '', nullable: true }));
   const init = c => { const v = rec[c.name]; if (mode === 'insert') return c.default === null || c.default?.now ? '' : text(c.default); return mode === 'copy' && c.auto ? '' : text(v); };
   const rows = cols.map((c, i) => {
     const v = rec[c.name], t = init(c), bin = isBin(v), isNull = mode === 'insert' ? c.nullable && isNil(c.default) : isNil(v) && c.nullable;
-    const nb = h('input', { type: 'checkbox', name: 'n' + i, checked: isNull, 'aria-label': c.name + ' 設為 NULL' });
+    const nb = h('input', { type: 'checkbox', name: 'n' + i, checked: isNull, 'aria-label': c.name + $t` 設為 NULL` });
     const on = () => { nb.checked = false; };
     const long = c.type === 'JSON' || /TEXT$/.test(c.type) || t.length > 60;
     const inp = c.type === 'ENUM' && c.args ? h('select', { name: 'v' + i, onchange: on, 'aria-label': c.name }, c.args.map(a => opt(a, a, t)))
-      : long ? h('textarea', { name: 'v' + i, rows: 4, value: t, oninput: on, disabled: bin, 'aria-label': c.name }) : h('input', { name: 'v' + i, size: 40, value: t, oninput: on, disabled: bin, 'aria-label': c.name, placeholder: c.auto ? '自動編號' : c.default?.now ? 'CURRENT_TIMESTAMP' : '' });
+      : long ? h('textarea', { name: 'v' + i, rows: 4, value: t, oninput: on, disabled: bin, 'aria-label': c.name }) : h('input', { name: 'v' + i, size: 40, value: t, oninput: on, disabled: bin, 'aria-label': c.name, placeholder: c.auto ? $t`自動編號` : c.default?.now ? 'CURRENT_TIMESTAMP' : '' });
     return h('tr', {}, h('td', {}, c.name), h('td', { className: 'mut' }, c.type.toLowerCase() + (c.args && c.type !== 'ENUM' ? `(${c.args})` : '')), h('td', {}, c.nullable && nb), h('td', { style: 'min-width:300px' }, inp));
   });
-  return form(mode === 'edit' ? `編輯 ${s.table}` : `新增到 ${s.table}`, f => {
+  return form(mode === 'edit' ? $t`編輯 ${s.table}` : $t`新增到 ${s.table}`, f => {
     const names = [], vals = [];
     try {
       cols.forEach((c, i) => {
@@ -450,12 +946,16 @@ function buildForm(s, d, rec, key, mode) {
         names.push(c.name); vals.push(nul ? null : mode === 'copy' && isBin(v) ? v : parseVal(t, v, d.managed));
       });
     } catch (e) { f.querySelector('.msg')?.remove(); f.prepend(say(e.message, 'err')); return; }
-    if (mode === 'edit') { if (!names.length) { flash = say('沒有任何變更。', 'info'); return go(back); } finish(f, `UPDATE ${T} SET ${names.map(n => Q(n) + ' = ?').join(', ')} WHERE _key = ?`, [...vals, key], r => `已更新 ${r.changedRows} 筆資料。`); }
-    else finish(f, `INSERT INTO ${T} (${names.map(Q).join(', ')}) VALUES (${names.map(() => '?').join(', ')})`, vals, r => `已新增 1 筆資料。${r.insertId ? `新增資料列的 id：${text(r.insertId)}` : ''}`);
-  }, h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['欄位', '型態', '空值', '值'].map(t => h('th', {}, t)))), h('tbody', {}, rows))), h('div', { className: 'row' }, Go(mode === 'edit' ? '儲存' : '新增'), mode !== 'insert' && B('取消', () => go(back), 'b')));
+    if (mode === 'edit') { if (!names.length) { flash = say($t`沒有任何變更。`, 'info'); return go(back); } finish(f, `UPDATE ${T} SET ${names.map(n => Q(n) + ' = ?').join(', ')} WHERE _key = ?`, [...vals, key], r => $t`已更新 ${r.changedRows} 筆資料。`); }
+    else finish(f, `INSERT INTO ${T} (${names.map(Q).join(', ')}) VALUES (${names.map(() => '?').join(', ')})`, vals, r => $t`已新增 1 筆資料。${r.insertId ? $t`新增資料列的 id：${text(r.insertId)}` : ''}`);
+  }, h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, [$t`欄位`, $t`型態`, $t`空值`, $t`值`].map(t => h('th', {}, t)))), h('tbody', {}, rows))), h('div', { className: 'row' }, Go(mode === 'edit' ? $t`儲存` : $t`新增`), mode !== 'insert' && B($t`取消`, () => go(back), 'b')));
 }
 
 /* ── 匯出 ── */
+function download(name, body) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([body], { type: 'text/plain' })), download: name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+}
 async function doExport(s, ts, fmt) {
   const warn = []; let body, bin = 0;
   const clean = v => isBin(v) ? (bin++, null) : v;
@@ -469,19 +969,18 @@ async function doExport(s, ts, fmt) {
     const { n, m } = uniq(await read(ts[0])), q = v => { const t = text(v); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
     body = '\uFEFF' + [n, ...m].map(r => r.map(q).join(',')).join('\r\n');
   } else {
-    const L = [`-- MyIdxDB Admin SQL Dump\n-- 資料庫：${s.db.replace(/[\r\n]/g, ' ')}\n`];
+    const L = [$t`-- MyIdxDB Admin SQL Dump\n-- 資料庫：${s.db.replace(/[\r\n]/g, ' ')}\n`];
     for (const t of ts) {
       const r = uniq(await read(t));
-      if (r.n.includes('_value')) { warn.push(`${t} 含有非物件的紀錄，無法以 SQL 表示，已略過；請改用 JSON。`); continue; }
+      if (r.n.includes('_value')) { warn.push($t`${t} 含有非物件的紀錄，無法以 SQL 表示，已略過；請改用 JSON。`); continue; }
       L.push((await conn.run('SHOW CREATE TABLE ' + Q(t)))[0].matrix[0][1] + ';\n');
       for (let i = 0; i < r.m.length; i += 200) L.push(`INSERT INTO ${Q(t)} (${r.n.map(Q).join(', ')}) VALUES\n${r.m.slice(i, i + 200).map(x => `(${x.map(E).join(', ')})`).join(',\n')};\n`);
     }
     if (L.some(x => /^  CONSTRAINT .* FOREIGN KEY /m.test(x))) { L.splice(1, 0, 'SET FOREIGN_KEY_CHECKS = 0;\n'); L.push('SET FOREIGN_KEY_CHECKS = 1;\n'); } // 匯入時父表可能比子表晚建立
     body = L.join('\n');
   }
-  if (bin) warn.push(`${bin} 個二進位值無法匯出，已改為 NULL。`);
-  const a = h('a', { href: URL.createObjectURL(new Blob([body], { type: 'text/plain' })), download: `${s.table || s.db}.${fmt}` });
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+  if (bin) warn.push($t`${bin} 個二進位值無法匯出，已改為 NULL。`);
+  download(`${s.table || s.db}.${fmt}`, body);
   return warn.join('\n');
 }
 
@@ -491,17 +990,147 @@ async function demo() {
     await conn.run(`CREATE DATABASE demo_shop; USE demo_shop;
 CREATE TABLE customers (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(50) NOT NULL, email VARCHAR(100) UNIQUE, city VARCHAR(30), birthday DATE, profile JSON, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX (city));
 CREATE TABLE orders (id INT PRIMARY KEY AUTO_INCREMENT, customer_id INT NOT NULL, status ENUM('pending','paid','shipped') NOT NULL DEFAULT 'pending', total DECIMAL(10,2) NOT NULL, ordered_at DATE NOT NULL, INDEX (customer_id), INDEX (ordered_at));`);
-    const N = ['王小明', '陳美玲', '林志豪', '張雅婷', '李建宏', '黃詩涵', '吳俊傑', '劉怡君'], C = ['台北', '台中', '高雄', '台南'], S = ['pending', 'paid', 'shipped'];
+    const N = lang === 'en' ? ['Amy Lin', 'Ben Chen', 'Cara Wu', 'Dan Lee', 'Eve Hsu', 'Finn Kao', 'Gina Ho', 'Hank Yu'] : ['王小明', '陳美玲', '林志豪', '張雅婷', '李建宏', '黃詩涵', '吳俊傑', '劉怡君'], C = lang === 'en' ? ['Taipei', 'Taichung', 'Kaohsiung', 'Tainan'] : ['台北', '台中', '高雄', '台南'], S = ['pending', 'paid', 'shipped'];
     await conn.query('INSERT INTO customers SET ?', [N.map((name, i) => ({ name, email: `user${i + 1}@example.com`, city: C[i % 4], birthday: `19${80 + i}-0${i + 1}-15`, profile: { vip: i % 3 === 0, tags: i % 2 ? ['email'] : ['app', 'email'] } }))]);
     await conn.query('INSERT INTO orders SET ?', [Array.from({ length: 120 }, (_, i) => ({ customer_id: i * 5 % 7 + 1, status: S[i % 3], total: (i * 137 % 900) + 99.5, ordered_at: `2026-${String(i % 12 + 1).padStart(2, '0')}-${String(i % 28 + 1).padStart(2, '0')}` }))]);
-    flash = say('已建立範例資料庫 demo_shop。'); go({ db: 'demo_shop' });
+    flash = say($t`已建立範例資料庫 demo_shop。`); go({ db: 'demo_shop' });
   } catch (e) { flash = say(errText(e), 'err'); render(); }
 }
 
+/* ── Playground：每個分頁是一個 .sql 檔，存在 IndexedDB 的 PGDB ── */
+const pg = { files: null, cur: null, conn: null, timer: 0, busy: Promise.resolve() };
+const pgSay = (t, bad) => { const e = $('#pgs'); if (e) { e.textContent = t; e.className = bad ? 'dg' : 'mut'; } };
+async function pgConn() {
+  if (!pg.conn) {
+    const c = await IDBSQL.createConnection({ database: PGDB, createDatabaseIfNotExist: true });
+    await c.query('CREATE TABLE IF NOT EXISTS files (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(255) NOT NULL, db VARCHAR(255), content LONGTEXT NOT NULL, updated_at DATETIME NOT NULL)');
+    pg.conn = c;
+  }
+  return pg.conn;
+}
+/** 寫入所有未儲存的檔案；一次只有一個寫入在進行 */
+function pgFlush() {
+  clearTimeout(pg.timer);
+  return pg.busy = pg.busy.then(async () => {
+    for (let f, again = true; (f = pg.files?.find(f => f.dirty));) {
+      f.dirty = false;
+      try { await (await pgConn()).query('REPLACE INTO files (id, name, db, content, updated_at) VALUES (?, ?, ?, ?, NOW())', [f.id, f.name, f.db, f.content]); }
+      catch (e) {
+        f.dirty = true; pg.conn = null;
+        if (e.code === 'ER_BAD_DB_ERROR' && again) { again = false; for (const x of pg.files) x.dirty = true; continue; } // 資料庫被刪除：重建並寫回所有開啟的檔案
+        pgSay($t`儲存失敗：${errText(e)}`, true); return false;
+      }
+    }
+    if (pg.files?.length) pgSay($t`已儲存`);
+    return true;
+  });
+}
+function pgTouch(f) { f.dirty = true; pgSay($t`儲存中…`); clearTimeout(pg.timer); pg.timer = setTimeout(() => pgFlush().then(usage), 400); }
+function pgName(want, self) { // 補上 .sql 並避免重名
+  const base = (want.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().replace(/\.sql$/i, '').trim() || 'playground').slice(0, 240), used = n => pg.files.some(f => f !== self && f.name.toLowerCase() === n.toLowerCase());
+  let n = base + '.sql'; for (let i = 2; used(n); i++) n = `${base}-${i}.sql`;
+  return n;
+}
+async function pgAdd(name = 'playground.sql', content = '') {
+  const f = { name: pgName(name), db: state().db || null, content, dirty: false, res: h('div') };
+  try { f.id = (await (await pgConn()).query('INSERT INTO files (name, db, content, updated_at) VALUES (?, ?, ?, NOW())', [f.name, f.db, content]))[0].insertId; }
+  catch (e) { pg.conn = null; $('#pgb').prepend(say($t`儲存失敗：${errText(e)}`, 'err')); return; }
+  pg.files.push(f); pgPick(f); usage();
+}
+async function pgDel(f) {
+  if (f.content.trim() && !confirm($t`確定要刪除 ${f.name}？內容無法復原。`)) return;
+  await pgFlush();
+  try { await (await pgConn()).query('DELETE FROM files WHERE id = ?', [f.id]); } catch (e) { pg.conn = null; pgSay(errText(e), true); return; }
+  const i = pg.files.indexOf(f); pg.files.splice(i, 1);
+  if (pg.cur === f) pgPick(pg.files[Math.min(i, pg.files.length - 1)] || null); else pgTabs();
+  usage();
+}
+function pgPick(f) { pg.cur = f; store.set('pgcur', f?.id ?? null); pgTabs(); pgBody(); }
+function pgTabs() {
+  $('#pgt').replaceChildren(...pg.files.map(f => h('div', { className: f === pg.cur ? 'on' : '' },
+    h('button', { type: 'button', 'aria-current': f === pg.cur ? 'true' : null, onclick: () => pgPick(f) }, f.name),
+    h('button', { type: 'button', 'aria-label': $t`刪除 ${f.name}`, title: $t`刪除 ${f.name}`, onclick: () => pgDel(f) }, '×'))));
+  $('#pgt .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+async function pgDbs() { // 更新資料庫選單
+  const e = $('#pgd'), f = pg.cur; if (!e || !f) return;
+  const names = await dbs().catch(() => []);
+  if (pg.cur !== f || !e.isConnected) return;
+  e.replaceChildren(opt('', $t`未選擇資料庫`), ...[...new Set([...names, ...(f.db ? [f.db] : [])])].map(d => opt(d))); e.value = f.db || '';
+}
+function pgBody() {
+  const f = pg.cur;
+  if (!f) { $('#pgb').replaceChildren(h('p', { className: 'mut' }, $t`沒有開啟的檔案。`), B($t`新增`, () => pgAdd(), 'b')); return; }
+  const run = async only => {
+    const sql = (only ?? (ed.picked() || ed.ta.value)).trim();
+    if (!sql || btn.disabled) return;
+    btn.disabled = true; f.res.replaceChildren();
+    let c, list = [], err;
+    try { c = await IDBSQL.createConnection(f.db || undefined); list = await c.run(sql); } catch (e) { err = e; list = e.done || []; }
+    if (c) { if (c.database !== f.db) { f.db = c.database; pgTouch(f); } await c.end(); } // 檔案裡的 USE 會改變這個檔案選擇的資料庫
+    showResults(f.res, list, err, null);
+    btn.disabled = false;
+    // 瀏覽頁沒有正在編輯的內容時，重新整理以顯示變更
+    if (list.some(r => r.result) && $('#view form.bar') && !$('#view td.ed')) render(); else tree();
+  };
+  const ed = sqlEditor({ value: f.content, label: f.name, height: '38vh', db: () => f.db, onrun: run, oninput: () => { f.content = ed.ta.value; pgTouch(f); } });
+  const btn = B($t`執行`, () => run(), 'b');
+  const name = h('input', { name: 'n', value: f.name, maxLength: 255, 'aria-label': $t`檔名`, onchange: () => { f.name = name.value = pgName(name.value, f); pgTabs(); pgTouch(f); } });
+  $('#pgb').replaceChildren(h('div', { className: 'row' }, name, h('select', { id: 'pgd', 'aria-label': $t`資料庫`, onchange: e => { f.db = e.target.value || null; pgTouch(f); } }, opt(f.db || '', f.db || $t`未選擇資料庫`))), ed.el,
+    h('div', { className: 'row' }, btn, B($t`執行目前區塊`, ed.runBlock, 'b'), B($t`下載`, () => download(f.name, f.content), 'b'), B($t`刪除`, () => pgDel(f), 'b dg'), h('span', { id: 'pgs', className: 'mut', role: 'status' }, f.dirty ? $t`儲存中…` : $t`已儲存`)),
+    h('p', { className: 'mut' }, $t`Ctrl / ⌘ + Enter 執行，多個敘述以分號隔開`, lang === 'en' ? '. ' : '。', $t`有選取文字時只執行選取的部分`, lang === 'en' ? '. ' : '。', $t`Ctrl / ⌘ + Shift + Enter 執行游標所在區塊，Ctrl / ⌘ + / 切換註解`, lang === 'en' ? '.' : '。'), f.res);
+  pgDbs();
+}
+async function pgToggle(on) {
+  $('#pg').hidden = !on; document.body.classList.toggle('pgo', on); $('#pgo').setAttribute('aria-expanded', String(on)); store.set('pg', on);
+  if (!on) { acClose(); return pgFlush(); }
+  if (pg.files) return;
+  pg.files = [];
+  try {
+    pg.files = (await (await pgConn()).query('SELECT id, name, db, content FROM files ORDER BY id'))[0].map(f => ({ ...f, dirty: false, res: h('div') }));
+    if (pg.files.length) pgPick(pg.files.find(f => f.id === store.get('pgcur', null)) || pg.files[0]); else await pgAdd();
+  } catch (e) { pg.files = null; pg.conn = null; $('#pgb').replaceChildren(say($t`無法讀取 Playground：${errText(e)}`, 'err')); }
+}
+function pgWidth(w, save) {
+  w = Math.round(Math.max(300, Math.min(w, innerWidth - 80)));
+  document.body.style.setProperty('--pgw', w + 'px'); $('#pgr').setAttribute('aria-valuenow', w);
+  if (save) store.set('pgw', w);
+}
+function pgInit() {
+  const file = h('input', { type: 'file', accept: '.sql', multiple: true, hidden: true, onchange: async () => { if (pg.files) for (const x of file.files) await pgAdd(x.name, (await x.text()).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')); file.value = ''; } });
+  const grip = h('div', { id: 'pgr', role: 'separator', tabIndex: 0, 'aria-orientation': 'vertical', 'aria-label': $t`調整面板寬度`, 'aria-valuemin': 300, 'aria-valuemax': 2000 });
+  const at = e => innerWidth - e.clientX;
+  grip.addEventListener('pointerdown', e => { e.preventDefault(); grip.setPointerCapture(e.pointerId); });
+  grip.addEventListener('pointermove', e => { if (grip.hasPointerCapture(e.pointerId)) pgWidth(at(e)); });
+  grip.addEventListener('pointerup', e => pgWidth(at(e), true));
+  grip.addEventListener('keydown', e => { const d = { ArrowLeft: 20, ArrowRight: -20 }[e.key]; if (d) { e.preventDefault(); pgWidth($('#pg').offsetWidth + d, true); } });
+  $('#pg').append(grip, h('header', {}, h('b', {}, 'SQL Playground'), B('+ ' + $t`新增`, () => pg.files && pgAdd()), B($t`開啟 .sql`, () => file.click()), file, h('button', { type: 'button', className: 'lk', 'aria-label': $t`關閉面板`, title: $t`關閉面板`, onclick: () => { pgToggle(false); $('#pgo').focus(); } }, '✕')), h('div', { id: 'pgt' }), h('div', { id: 'pgb' }));
+  pgWidth(store.get('pgw', 460));
+  $('#pgo').onclick = () => pgToggle($('#pg').hidden);
+  addEventListener('pagehide', pgFlush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pgFlush(); });
+  if (store.get('pg', false)) pgToggle(true);
+}
+
+/* ── 儲存空間用量 ── */
+const bytes = n => { let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return `${n.toLocaleString(undefined, { maximumFractionDigits: i ? 1 : 0 })} ${['B', 'KB', 'MB', 'GB', 'TB'][i]}`; };
+async function usage() {
+  const el = $('#use'), e = await navigator.storage?.estimate?.().catch(() => null);
+  if (!e) { el.replaceChildren(h('span', { className: 'mut' }, $t`無法取得儲存空間用量（需要 HTTPS 或 localhost）。`)); return; }
+  const d = e.usageDetails, used = d ? d.indexedDB ?? 0 : e.usage, label = d ? $t`IndexedDB 使用容量` : $t`此來源的儲存空間用量`; // 只有 Chromium 會列出 IndexedDB 的部分
+  el.title = $t`瀏覽器提供的估計值。刪除資料後，可能要過一段時間才會下降。` + (d ? '' : '\n' + $t`瀏覽器只提供整個來源的用量，除了 IndexedDB 也包含快取等資料。`);
+  el.replaceChildren(label, lang === 'en' ? ': ' : '：', h('b', {}, bytes(used)), h('meter', { min: 0, max: e.quota || 1, value: used, 'aria-label': label }), h('span', { className: 'mut' }, $t`配額 ${bytes(e.quota)}`));
+}
+
+$('#home').textContent = $t`首頁`; $('#reload').textContent = $t`重新整理`; $('#help').textContent = $t`說明`; if (lang === 'en') $('#help').href = 'help.en.html';
+$('nav').setAttribute('aria-label', $t`資料庫`);
+$('#nf').placeholder = $t`篩選資料表`; $('#nf').setAttribute('aria-label', $t`篩選資料表`);
+$('#lang').value = lang;
+$('#lang').onchange = async e => { if (!await pgFlush()) { e.target.value = lang; return; } store.set('lang', e.target.value); location.reload(); };
 $('#reload').onclick = () => render();
 $('#nf').oninput = tree;
 addEventListener('hashchange', () => { $('main').scrollTop = 0; render(); });
-IDBSQL.createConnection().then(c => { conn = c; render(); }).catch(e => $('#view').append(say(errText(e), 'err')));
+IDBSQL.createConnection().then(c => { conn = c; pgInit(); render(); }).catch(e => $('#view').append(say(errText(e), 'err')));
 </script>
 </body>
 </html>
