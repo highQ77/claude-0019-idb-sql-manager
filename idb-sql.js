@@ -236,6 +236,7 @@ const EN = {
   '這個觸發程序沒有 {0} 資料列': 'This trigger has no {0} row',
   '只有 BEFORE 觸發程序可以修改 NEW': 'Only a BEFORE trigger can modify NEW',
   '沒有資料': 'No data',
+  '連線已經關閉': 'The connection is closed',
   'RESIGNAL 只能用在 HANDLER 裡': 'RESIGNAL is only allowed inside a HANDLER',
   '未宣告的游標 \'{0}\'': 'Undeclared cursor \'{0}\'',
   '游標 \'{0}\' 已經開啟': 'Cursor \'{0}\' is already open',
@@ -2392,7 +2393,7 @@ class Connection {
     this.database = database || null; this._hs = new Map(); this._q = Promise.resolve();
     this._cur = null; // 觸發程序執行期間：{ h, tx, undo, busy }，所有讀寫都在同一個 IndexedDB 交易內
     const sys = { ...SYSVARS }; for (const k of ['foreign_key_checks', 'autocommit']) delete sys[k];
-    this.s = { id: ++connId, vars: new Map(), sys, lastId: 0, rowCount: -1, found: 0, warnings: [], fk: true, auto: true, trx: null, held: new Map(), prep: new Map(), temps: new Set(), tmpdb: null, assigning: false, depth: 0 };
+    this.s = { id: ++connId, vars: new Map(), sys, lastId: 0, rowCount: -1, found: 0, warnings: [], fk: true, auto: true, trx: null, held: new Map(), prep: new Map(), temps: new Set(), tmpdb: null, assigning: false, depth: 0, live: new Set(), locks: new Set(), dead: false };
   }
   get fkChecks() { return this.s.fk; }
   /** 是否有尚未 COMMIT 的交易 */
@@ -2418,6 +2419,7 @@ class Connection {
     const job = this._q.then(async () => {
       const list = new Parser(sql, params).all(), done = [];
       for (const ast of list) {
+        this._alive();
         const t = performance.now();
         this.s.assigning = /:=|^\s*(CALL|EXECUTE)\b/i.test(ast.sql);
         try {
@@ -2439,19 +2441,33 @@ class Connection {
       if (this.s.tmpdb) { indexedDB.deleteDatabase(this.s.tmpdb); this.s.tmpLock?.(); this.s.tmpdb = null; this.s.temps.clear(); }
     }
   }
+  /** 立即中止執行中的敘述並關閉連線，不等待（仿 mysql2 的 destroy）。已完成的敘述不會復原，包含尚未 COMMIT 的交易 */
+  destroy() {
+    const { s } = this; if (s.dead) return;
+    s.dead = true; s.trx = null;
+    for (const tx of [...s.live]) try { tx.abort(); } catch { /* 已結束 */ }
+    for (const f of [...s.locks]) f();
+    s.held.clear(); this._close();
+    if (s.tmpdb) { indexedDB.deleteDatabase(s.tmpdb); s.tmpLock?.(); s.tmpdb = null; s.temps.clear(); }
+  }
+  _alive() { if (this.s.dead) fail('ER_CLIENT_DESTROYED', $t`連線已經關閉`); }
+  /** 登記進行中的 IndexedDB 交易，讓 destroy() 可以中止 */
+  _live(tx) { const { live } = this.s, off = () => live.delete(tx); live.add(tx); tx.addEventListener('complete', off); tx.addEventListener('abort', off); return tx; }
   _close(db) { for (const [n, h] of this._hs) if (db === undefined || n === db) { h.db.close(); this._hs.delete(n); } }
 
   async _open() {
     const name = this.database;
     if (!name) fail('ER_NO_DB_ERROR', $t`尚未選擇資料庫，請先執行 USE 資料庫`);
     if (this._cur) return this._cur.h.name === name ? this._cur.h : unsupported($t`多表修改與觸發程序不可使用其他資料庫的資料表`);
+    this._alive();
     if (this._hs.has(name)) return this._hs.get(name);
-    const db = await openDB(name), h = { db, name, schema: new Map(), version: db.version };
+    const db = await openDB(name); if (this.s.dead) { db.close(); this._alive(); }
+    const h = { db, name, schema: new Map(), version: db.version };
     const drop = () => { db.close(); if (this._hs.get(name) === h) this._hs.delete(name); };
     db.onversionchange = drop; db.onclose = drop;
     if (db.objectStoreNames.contains(SCHEMA))
-      for (const r of await req(db.transaction(SCHEMA).objectStore(SCHEMA).getAll())) h.schema.set(r.table, r);
-    this._hs.set(name, h); return h;
+      for (const r of await req(this._live(db.transaction(SCHEMA)).objectStore(SCHEMA).getAll())) h.schema.set(r.table, r);
+    this._alive(); this._hs.set(name, h); return h;
   }
   _stale(h) { return !this._cur && this._hs.get(h.name) !== h; }
   _tables(h) { return [...h.db.objectStoreNames].filter(n => n !== SCHEMA); }
@@ -2463,7 +2479,7 @@ class Connection {
       fail('ER_NO_SUCH_TABLE', $t`資料表 '${h.name}.${n}' 不存在`);
     }
     if (!names.length) return [];
-    const tx = this._cur?.tx || h.db.transaction([...new Set(names)]);
+    const tx = this._cur?.tx || this._live(h.db.transaction([...new Set(names)]));
     return names.map(n => Object.assign(describeStore(tx.objectStore(n), h.schema.get(n)), { db: h.name, h }));
   }
   /** 鎖住資料表，回傳釋放函式。交易中（kind 為 trx）會保留到交易結束 */
@@ -2475,7 +2491,8 @@ class Connection {
         const key = `idbsql/${h.name}/${n}`, old = held.get(key);
         if (old && (old.mode === 'exclusive' || mode === 'shared')) continue;
         if (old) { old.release(); held.delete(key); }
-        const release = await acquire(key, mode);
+        const give = await acquire(key, mode), release = () => { this.s.locks.delete(release); give(); }; this.s.locks.add(release);
+        if (this.s.dead) { release(); this._alive(); }
         if (kind) held.set(key, { mode, release, kind: old?.kind ?? kind }); else mine.push(release);
       }
     } catch (e) { free(); throw e; }
@@ -2497,7 +2514,7 @@ class Connection {
   _refsTo(h, name) { return [...h.schema.values()].filter(r => r.table !== name).flatMap(r => (r.fks || []).filter(f => f.ref === name).map(fk => ({ table: r.table, fk }))); }
   async _tx(h, names, mode, fn) {
     if (this._cur) return fn(this._cur.tx);
-    const tx = h.db.transaction([...new Set(names)], mode);
+    const tx = this._live(h.db.transaction([...new Set(names)], mode));
     const done = new Promise((ok, no) => { tx.oncomplete = ok; tx.onabort = () => no(tx.error || new SQLError('ER_ABORTED', $t`交易已中止`)); });
     done.catch(() => {});
     let r;
@@ -2508,7 +2525,7 @@ class Connection {
   /** 變更結構；names 是會受影響的資料表 */
   async _upgrade(fn, names = []) {
     const h = await this._open(), v = h.db.version + 1, free = await this._lock(h, names, 'exclusive', null);
-    try { this._close(this.database); (await openDB(this.database, v, fn)).close(); } finally { free(); }
+    try { this._close(this.database); (await openDB(this.database, v, (db, tx) => { this._live(tx); return fn(db, tx); })).close(); } finally { free(); }
   }
   /** 寫入資料：處理鎖定、觸發程序需要的範圍與交易的復原紀錄。names[0] 是目標表，all 代表涵蓋所有資料表 */
   async _write0(h, names, fn, all = false) {

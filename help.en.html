@@ -223,6 +223,7 @@ await conn.end();</pre>
 <h3><code>conn.inTransaction</code></h3><p>Whether a transaction is still uncommitted.</p>
 <h3><code>conn.programs()</code> → <code>Promise&lt;object[]&gt;</code></h3>
 <p>The views, procedures, functions, and triggers of the current database: <code>[{ kind, name, on, sql }]</code>, in the order needed to recreate them.</p>
+<h3><code>conn.destroy()</code></h3><p>Aborts running statements and closes the connection immediately, without waiting. Running statements are rolled back, but completed statements of an uncommitted transaction remain. Use it in <code>pagehide</code> so that Safari does not freeze a page mid-write and leave the database locked.</p>
 <h3><code>conn.end()</code> → <code>Promise&lt;void&gt;</code></h3>
 <p>Closes the connection once running statements finish, rolling back any uncommitted transaction, releasing locks, and deleting temporary tables. Statements on one connection are queued and run in order, so concurrent calls are safe.</p>
 

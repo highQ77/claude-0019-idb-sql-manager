@@ -92,6 +92,7 @@ await conn.query('INSERT INTO users SET ?', [[
 | `conn.describe(table)`                          | 取得欄位與索引資訊                                         |
 | `conn.inTransaction`                            | 是否有尚未提交的交易                                       |
 | `conn.programs()`                               | 取得檢視表、程序、函式與觸發程序的建立語法                 |
+| `conn.destroy()`                                | 立即中止執行中的敘述並關閉連線，不等待                     |
 | `conn.end()`                                    | 等待執行中的敘述完成後關閉連線，未提交的交易會復原         |
 
 ## 支援的 SQL

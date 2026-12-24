@@ -416,6 +416,11 @@ function h(tag, props, ...kids) {
   e.append(...kids.flat(9).filter(x => x !== null && x !== undefined && x !== false));
   return e;
 }
+const live = new Set(); // 使用中的連線與容量掃描；離開頁面時要全部中止
+async function connect(o) {
+  const c = await IDBSQL.createConnection(o), end = c.end;
+  live.add(c); c.end = () => end.call(c).finally(() => live.delete(c)); return c;
+}
 let conn, open = new Set(), flash = null, seq = 0;
 const PER = [25, 50, 100, 250, 500];
 const PGDB = '__myidxdb_admin__', TMPDB = '__myidxdb_tmp__'; // 本工具自己的資料庫，不列在介面上
@@ -450,7 +455,7 @@ async function settle(c) {
 async function render() {
   const me = ++seq, s = state();
   const level = s.db ? (s.table ? 'table' : 'db') : 'server'; let list = TABS[level];
-  if (s.table) { const v = await IDBSQL.createConnection().then(async c => { try { await c.query('USE ' + Q(s.db)); return (await rels(c)).some(r => r.view && r.name === s.table); } finally { await c.end(); } }).catch(() => false); if (v) list = list.filter(t => t[0] !== 'insert' && t[0] !== 'import'); }
+  if (s.table) { const v = await connect().then(async c => { try { await c.query('USE ' + Q(s.db)); return (await rels(c)).some(r => r.view && r.name === s.table); } finally { await c.end(); } }).catch(() => false); if (v) list = list.filter(t => t[0] !== 'insert' && t[0] !== 'import'); }
   if (me !== seq) return;
   const tab = list.some(t => t[0] === s.tab) ? s.tab : list[0][0];
   $('#crumb').replaceChildren($t`伺服器：`, A(location.protocol === 'file:' ? $t`本機檔案 (file://)` : location.host, {}), ...(s.db ? [$t` » 資料庫：`, A(s.db, { db: s.db })] : []), ...(s.table ? [$t` » 資料表：`, A(s.table, { db: s.db, table: s.table })] : []));
@@ -493,7 +498,7 @@ async function tree() {
   if (me === treeSeq) $('#tree').replaceChildren(ul);
 }
 async function peek(d) { // 用另一條連線看，避免影響目前選取的資料庫
-  const c = await IDBSQL.createConnection(d);
+  const c = await connect(d);
   try { return await rels(c); } finally { await c.end(); }
 }
 
@@ -570,7 +575,7 @@ function catalog(d) {
   if (!catalogs.has(d)) catalogs.set(d, (async () => {
     const m = new Map();
     if (!(await dbs()).includes(d)) return m;
-    const c = await IDBSQL.createConnection(d);
+    const c = await connect(d);
     try { for (const [t] of (await c.run('SHOW TABLES'))[0].matrix) m.set(t, (await c.describe(t)).columns); } finally { await c.end(); }
     return m;
   })().catch(() => new Map()));
@@ -1152,7 +1157,7 @@ const pg = { files: null, cur: null, conn: null, timer: 0, busy: Promise.resolve
 const pgSay = (t, bad) => { const e = $('#pgs'); if (e) { e.textContent = t; e.className = bad ? 'dg' : 'mut'; } };
 async function pgConn() {
   if (!pg.conn) {
-    const c = await IDBSQL.createConnection({ database: PGDB, createDatabaseIfNotExist: true });
+    const c = await connect({ database: PGDB, createDatabaseIfNotExist: true });
     await c.query('CREATE TABLE IF NOT EXISTS files (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(255) NOT NULL, db VARCHAR(255), content LONGTEXT NOT NULL, updated_at DATETIME NOT NULL)');
     pg.conn = c;
   }
@@ -1229,7 +1234,7 @@ function pgBody() {
     if (!sql || btn.disabled) return;
     btn.disabled = true; f.res.replaceChildren();
     let c, list = [], err;
-    try { c = await IDBSQL.createConnection(f.db || undefined); list = await c.run(sql); } catch (e) { err = e; list = e.done || []; }
+    try { c = await connect(f.db || undefined); list = await c.run(sql); } catch (e) { err = e; list = e.done || []; }
     const note = c && await settle(c);
     if (c) { if (c.database !== f.db) { f.db = c.database; pgTouch(f); } await c.end(); } // 檔案裡的 USE 會改變這個檔案選擇的資料庫
     reclaim(list);
@@ -1273,9 +1278,19 @@ function pgInit() {
   $('#pg').append(grip, h('header', {}, h('b', {}, 'SQL Playground'), h('button', { id: 'supo', type: 'button', className: 'b', 'aria-expanded': 'false', 'aria-haspopup': 'dialog', onclick: () => sup.el && !sup.el.hidden ? supClose() : supOpen() }, $t`顯示SQL語法支援清單`), B('+ ' + $t`新增`, () => pg.files && pgAdd()), B($t`開啟 .sql`, () => file.click()), file, h('button', { type: 'button', className: 'lk', 'aria-label': $t`關閉面板`, title: $t`關閉面板`, onclick: () => { pgToggle(false); $('#pgo').focus(); } }, '✕')), h('div', { id: 'pgt' }), h('div', { id: 'pgb' }));
   pgWidth(store.get('pgw', 460));
   $('#pgo').onclick = () => pgToggle($('#pg').hidden);
-  const leave = () => { if (pgDraft()) return; pgFlush(); }; // 草稿放不下（內容過大）時才直接寫入
-  addEventListener('pagehide', () => { clearTimeout(pg.timer); leave(); });
-  addEventListener('pageshow', e => { if (e.persisted && pg.files?.some(f => f.dirty)) pgFlush(); }); // 從上一頁快取回來時補存
+  const leave = () => { if (pgDraft()) return true; pgFlush(); }; // 草稿放不下（內容過大）時才直接寫入
+  addEventListener('pagehide', e => {
+    clearTimeout(pg.timer);
+    const kept = leave();
+    if (!e.persisted) return;
+    // 頁面會凍結在上一頁快取裡。讀寫到一半的交易會跟著凍結並鎖住資料庫，讓下一頁打不開，因此先全部中止
+    for (const c of live) if (kept || c !== pg.conn) { live.delete(c); c.destroy(); if (c === pg.conn) pg.conn = null; }
+  });
+  addEventListener('pageshow', async e => { // 從上一頁快取回來：重新連線，並補存內容
+    if (!e.persisted) return;
+    conn = await connect(state().db || undefined).catch(() => connect());
+    if (pg.files?.some(f => f.dirty || f.saving)) pgFlush();
+  });
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
   if (store.get('pg', false)) pgToggle(true);
 }
@@ -1466,9 +1481,9 @@ const dbSize = name => new Promise(resolve => {
   q.onsuccess = () => {
     const db = q.result, names = [...db.objectStoreNames], end = () => { db.close(); resolve(n); };
     if (!names.length) return end();
-    const tx = db.transaction(names);
-    db.onversionchange = () => { try { tx.abort(); } catch { /* 已經結束 */ } db.close(); }; // 讓路給刪除或結構變更
-    tx.oncomplete = tx.onabort = end;
+    const tx = db.transaction(names), stop = { destroy() { try { tx.abort(); } catch { /* 已經結束 */ } db.close(); } };
+    live.add(stop); db.onversionchange = stop.destroy; // 讓路給刪除或結構變更
+    tx.oncomplete = tx.onabort = () => { live.delete(stop); end(); };
     for (const t of names) {
       const s = tx.objectStore(t);
       s.openCursor().onsuccess = e => { const c = e.target.result; if (!c) return; n += sizeOf(c.value) + (s.keyPath === null ? sizeOf(c.key) : 0); c.continue(); };
@@ -1537,7 +1552,7 @@ $('#lang').onchange = async e => { if (!await pgFlush()) { e.target.value = lang
 $('#reload').onclick = () => render();
 $('#nf').oninput = tree;
 addEventListener('hashchange', () => { $('main').scrollTop = 0; render(); });
-IDBSQL.createConnection().then(c => { conn = c; pgInit(); render(); }).catch(e => $('#view').append(say(errText(e), 'err')));
+connect().then(c => { conn = c; pgInit(); render(); }).catch(e => $('#view').append(say(errText(e), 'err')));
 </script>
 </body>
 </html>
