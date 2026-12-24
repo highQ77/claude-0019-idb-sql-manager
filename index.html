@@ -379,7 +379,7 @@ function h(tag, props, ...kids) {
 }
 let conn, open = new Set(), flash = null, seq = 0;
 const PER = [25, 50, 100, 250, 500];
-const PGDB = '__myidxdb_admin__'; // 本工具自己的資料，不列在介面上
+const PGDB = '__myidxdb_admin__', TMPDB = '__myidxdb_tmp__'; // 本工具自己的資料庫，不列在介面上
 
 /* ── 路由：狀態都在網址 hash，上一頁與重新整理可用 ── */
 const link = o => '#' + new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ''));
@@ -397,7 +397,7 @@ const TABS = {
   table: [['browse', $t`瀏覽`], ['structure', $t`結構`], ['sql', 'SQL'], ['search', $t`搜尋`], ['insert', $t`新增`], ['export', $t`匯出`], ['import', $t`匯入`], ['ops', $t`操作`]],
 };
 const all = async (sql, p) => (await conn.query(sql, p))[0];
-const dbs = async () => (await all('SHOW DATABASES')).map(r => r.Database).filter(d => d !== PGDB);
+const dbs = async () => (await all('SHOW DATABASES')).map(r => r.Database).filter(d => d !== PGDB && d !== TMPDB);
 const tables = async () => (await conn.run('SHOW TABLES'))[0].matrix.map(r => r[0]);
 
 async function render() {
@@ -473,7 +473,7 @@ const sqlBox = (sql, s) => h('div', { className: 'sql' }, code(sql), h('div', {}
 
 /** 執行會變更資料的敘述，成功後顯示訊息並重畫 */
 async function act(sql, params, msg, next) {
-  try { const r = await conn.run(sql, params); flash = h('div', {}, say(typeof msg === 'function' ? msg(r[r.length - 1].result) : msg), h('div', { className: 'sql' }, code(sql))); next ? go(next) : render(); return true; }
+  try { const r = await conn.run(sql, params); reclaim(r); flash = h('div', {}, say(typeof msg === 'function' ? msg(r[r.length - 1].result) : msg), h('div', { className: 'sql' }, code(sql))); next ? go(next) : render(); return true; }
   catch (e) { flash = say(errText(e), 'err'); render(); return false; }
 }
 const ask = (q, ...a) => { if (confirm(q)) return act(...a); };
@@ -853,6 +853,7 @@ const VIEWS = {
       store.set('hist', [sql, ...store.get('hist', []).filter(q => q !== sql)].slice(0, 30)); fill();
       let list, err; const before = conn.database;
       try { list = await conn.run(sql); } catch (e) { err = e; list = e.done || []; }
+      reclaim(list);
       showResults(res, list, err, s);
       btn.disabled = false;
       if (conn.database && conn.database !== before) { open.add(conn.database); if (list.at(-1)?.type === 'use') return go({ db: conn.database, tab: 'sql' }); }
@@ -1117,6 +1118,7 @@ function pgBody() {
     let c, list = [], err;
     try { c = await IDBSQL.createConnection(f.db || undefined); list = await c.run(sql); } catch (e) { err = e; list = e.done || []; }
     if (c) { if (c.database !== f.db) { f.db = c.database; pgTouch(f); } await c.end(); } // 檔案裡的 USE 會改變這個檔案選擇的資料庫
+    reclaim(list);
     showResults(f.res, list, err, null);
     btn.disabled = false;
     // 瀏覽頁沒有正在編輯的內容時，重新整理以顯示變更
@@ -1166,9 +1168,29 @@ const bytes = n => { let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } r
 async function usage() {
   const el = $('#use'), e = await navigator.storage?.estimate?.().catch(() => null);
   if (!e) { el.replaceChildren(h('span', { className: 'mut' }, $t`無法取得儲存空間用量（需要 HTTPS 或 localhost）。`)); return; }
-  const d = e.usageDetails, used = d ? d.indexedDB ?? 0 : e.usage, label = d ? $t`IndexedDB 使用容量` : $t`此來源的儲存空間用量`; // 只有 Chromium 會列出 IndexedDB 的部分
+  const d = e.usageDetails, used = lastUsed = d ? d.indexedDB ?? 0 : e.usage, label = d ? $t`IndexedDB 使用容量` : $t`此來源的儲存空間用量`; // 只有 Chromium 會列出 IndexedDB 的部分
   el.title = $t`瀏覽器提供的估計值。刪除資料後，可能要過一段時間才會下降。` + (d ? '' : '\n' + $t`瀏覽器只提供整個來源的用量，除了 IndexedDB 也包含快取等資料。`);
   el.replaceChildren(label, lang === 'en' ? ': ' : '：', h('b', {}, bytes(used)), h('meter', { min: 0, max: e.quota || 1, value: used, 'aria-label': label }), h('span', { className: 'mut' }, $t`配額 ${bytes(e.quota)}`));
+}
+
+/**
+ * 刪除資料表或資料庫後，催促 Chromium 回收空間並更新用量。
+ * Chromium 刪除時只做標記，用量甚至會先變大，要等之後整理檔案才會下降；實測建立再刪除空資料庫數次就會提早整理。
+ */
+let reclaiming = false, again = false, lastUsed = Infinity;
+async function reclaim(list) {
+  if (!list.some(r => /^(?:\s+|--.*|#.*|\/\*[\s\S]*?\*\/)*(?:drop|truncate|alter\b[\s\S]*\bdrop)\b/i.test(r.sql))) return;
+  if (reclaiming) { again = true; return; }
+  reclaiming = true;
+  const before = lastUsed, wait = ms => new Promise(r => setTimeout(r, ms)), done = q => new Promise(r => { q.onsuccess = () => { q.result?.close?.(); r(); }; q.onerror = r; });
+  for (let i = 0; i < 2 || i < 6 && lastUsed >= before; i++) { // 至少兩次，最多到用量低於刪除前為止
+    if (again) { again = false; i = 0; }
+    await wait(500);
+    if ((await navigator.storage?.estimate?.().catch(() => null))?.usageDetails) { await done(indexedDB.open(TMPDB)); await done(indexedDB.deleteDatabase(TMPDB)); }
+    await wait(300); await usage();
+  }
+  reclaiming = false;
+  if (again) { again = false; reclaim([{ sql: 'DROP' }]); }
 }
 
 $('#home').textContent = $t`首頁`; $('#reload').textContent = $t`重新整理`; $('#help').textContent = $t`說明`; if (lang === 'en') $('#help').href = 'help.en.html';
