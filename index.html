@@ -104,7 +104,7 @@ td.act>*{color:var(--mut)}tr:hover td.act>*,td.act>:focus-visible{color:var(--li
 [hidden]{display:none!important}
 body.pgo{grid-template-columns:248px minmax(0,1fr) var(--pgw,460px)}
 #pg{position:relative;height:100vh;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--bg);min-width:0}
-#pg header{display:flex;gap:14px;align-items:center;padding:8px 14px 4px;min-height:44px}#pg header b{flex:1;font-size:14px}#pg header button:last-child{color:var(--mut);padding:2px 4px}
+#pg header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:8px 14px 4px;min-height:44px}#pg header b{font-size:14px}#supo{margin-right:auto;padding:3px 8px;font-size:12px}#pg header button:last-child{color:var(--mut);padding:2px 4px}
 #pgr{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none;z-index:4}#pgr:hover,#pgr:focus-visible{background:var(--link);opacity:.5}
 #pgt{display:flex;overflow-x:auto;border-bottom:1px solid var(--line);flex:none;padding:0 6px;gap:0 4px}
 #pgt>div{display:flex;border-bottom:2px solid transparent;flex:none}#pgt>div:hover{border-color:var(--ctl)}#pgt>.on,#pgt>.on:hover{border-color:var(--link)}
@@ -113,6 +113,14 @@ body.pgo{grid-template-columns:248px minmax(0,1fr) var(--pgw,460px)}
 #pgs{margin-left:auto}
 @media(max-width:1100px){body.pgo{grid-template-columns:248px minmax(0,1fr)}#pg{position:fixed;right:0;top:0;bottom:0;width:min(var(--pgw,460px),100vw);z-index:10;box-shadow:-4px 0 18px #0005}}
 @media(max-width:760px){#pg{width:100vw}#pgr{display:none}}
+/* 語法支援清單：可拖曳的浮動視窗 */
+#sup{position:fixed;z-index:15;width:min(680px,calc(100vw - 16px));height:min(600px,calc(100vh - 90px));min-width:300px;min-height:200px;resize:both;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--ctl);border-radius:8px;box-shadow:0 12px 40px #0004}
+#sup header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line2);cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}#sup header:focus-visible{outline-offset:-2px}#sup header b{flex:1;font-size:14px}#sup header button{color:var(--mut);padding:2px 4px}
+#sup>.row{margin:10px 14px}#supq{flex:1;min-width:120px}
+#sup .sc{flex:1;overflow:auto;min-height:0;border-top:1px solid var(--line2)}#sup table{width:100%}#sup thead th{position:sticky;top:0;z-index:1;box-shadow:inset 0 -1px var(--line)}#sup tbody th{padding-top:16px;background:none;color:var(--fg);font-size:13px}#sup tbody tr:has(th):hover{background:none}#sup .sc>p{padding:0 14px}
+#sup td:nth-child(n+2){white-space:nowrap}.st-y{color:var(--okf)}.st-p{color:var(--sn)}.st-n{color:var(--red)}
+#suptip{position:fixed;z-index:16;width:min(420px,calc(100vw - 16px));max-height:min(380px,calc(100vh - 16px));overflow:auto;white-space:normal;padding:10px 14px 12px;background:var(--bg);border:1px solid var(--ctl);border-radius:6px;box-shadow:0 8px 28px #0004;cursor:auto}
+#suptip p{margin:0}#suptip .row{justify-content:space-between;margin:8px 0 6px}#suptip button.b{padding:2px 10px;font-size:12px}#suptip pre{margin:0;padding:8px 10px;background:var(--panel);border:1px solid var(--line2);border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 </style>
 <script>
 // 主題選擇存在 localStorage；沒選過或選「跟隨系統」時，依系統設定使用淺色或深色
@@ -352,6 +360,26 @@ const EN = {
   '執行此區塊': 'Run this block',
   '執行選取': 'Run selection',
   'Ctrl / ⌘ + Shift + Enter 執行游標所在區塊，Ctrl / ⌘ + / 切換註解': 'Ctrl / ⌘ + Shift + Enter runs the block at the cursor; Ctrl / ⌘ + / toggles comments',
+  // 語法支援清單
+  '顯示SQL語法支援清單': 'SQL syntax support',
+  'SQL 語法支援清單': 'SQL syntax support',
+  '支援': 'Supported',
+  '部分支援': 'Partial',
+  '不支援': 'Not supported',
+  '沒有符合的語法。': 'No matching syntax.',
+  '查看': 'View',
+  '搜尋語法': 'Search syntax',
+  '支援狀態': 'Support status',
+  '全部': 'All',
+  '拖曳或按方向鍵移動視窗': 'Drag or press the arrow keys to move the window',
+  '關閉': 'Close',
+  '本工具的 SQL': 'This tool',
+  '說明與範例': 'Notes and example',
+  '替代寫法': 'Alternative',
+  'MySQL 語法（此處無法執行）': 'MySQL syntax (does not run here)',
+  '範例': 'Example',
+  '已複製': 'Copied',
+  '複製失敗': 'Copy failed',
   // 程式碼提示
   '程式碼提示': 'Suggestions',
   '關鍵字': 'keyword',
@@ -1177,7 +1205,7 @@ function pgInit() {
   grip.addEventListener('pointermove', e => { if (grip.hasPointerCapture(e.pointerId)) pgWidth(at(e)); });
   grip.addEventListener('pointerup', e => pgWidth(at(e), true));
   grip.addEventListener('keydown', e => { const d = { ArrowLeft: 20, ArrowRight: -20 }[e.key]; if (d) { e.preventDefault(); pgWidth($('#pg').offsetWidth + d, true); } });
-  $('#pg').append(grip, h('header', {}, h('b', {}, 'SQL Playground'), B('+ ' + $t`新增`, () => pg.files && pgAdd()), B($t`開啟 .sql`, () => file.click()), file, h('button', { type: 'button', className: 'lk', 'aria-label': $t`關閉面板`, title: $t`關閉面板`, onclick: () => { pgToggle(false); $('#pgo').focus(); } }, '✕')), h('div', { id: 'pgt' }), h('div', { id: 'pgb' }));
+  $('#pg').append(grip, h('header', {}, h('b', {}, 'SQL Playground'), h('button', { id: 'supo', type: 'button', className: 'b', 'aria-expanded': 'false', 'aria-haspopup': 'dialog', onclick: () => sup.el && !sup.el.hidden ? supClose() : supOpen() }, $t`顯示SQL語法支援清單`), B('+ ' + $t`新增`, () => pg.files && pgAdd()), B($t`開啟 .sql`, () => file.click()), file, h('button', { type: 'button', className: 'lk', 'aria-label': $t`關閉面板`, title: $t`關閉面板`, onclick: () => { pgToggle(false); $('#pgo').focus(); } }, '✕')), h('div', { id: 'pgt' }), h('div', { id: 'pgb' }));
   pgWidth(store.get('pgw', 460));
   $('#pgo').onclick = () => pgToggle($('#pg').hidden);
   const leave = () => { if (pgDraft()) return; pgFlush(); }; // 草稿放不下（內容過大）時才直接寫入
@@ -1185,6 +1213,161 @@ function pgInit() {
   addEventListener('pageshow', e => { if (e.persisted && pg.files?.some(f => f.dirty)) pgFlush(); }); // 從上一頁快取回來時補存
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
   if (store.get('pg', false)) pgToggle(true);
+}
+
+/* ── SQL 語法支援清單 ── */
+/**
+ * 兩個元素為分組標題 [中, 英]；其餘為 [狀態, 語法, [中文說明, 英文說明], 範例, 範例種類]。
+ * 狀態：y 支援、p 部分支援、n 不支援。範例種類：省略為可執行的範例、alt 為替代寫法、my 為此處無法執行的 MySQL 語法。
+ * 除了 my，範例都能在範例資料庫 demo_shop 執行。
+ */
+const SUPPORT = [
+  ['查詢', 'Queries'],
+  ['y', 'SELECT … WHERE … ORDER BY … LIMIT', ['LIMIT n OFFSET m 與 LIMIT m, n 都可以。', 'Both LIMIT n OFFSET m and LIMIT m, n work.'], 'SELECT id, total FROM orders\nWHERE total > 500\nORDER BY total DESC LIMIT 5;'],
+  ['y', 'SELECT DISTINCT', ['去除重複的列。', 'Removes duplicate rows.'], 'SELECT DISTINCT city FROM customers;'],
+  ['y', 'GROUP BY … HAVING', ['分組彙總，HAVING 篩選分組後的結果。', 'Groups rows; HAVING filters the grouped result.'], 'SELECT status, COUNT(*) AS n, SUM(total) AS total\nFROM orders\nGROUP BY status HAVING n > 10;'],
+  ['y', ['JOIN（INNER、LEFT、RIGHT、CROSS、NATURAL）', 'JOIN (INNER, LEFT, RIGHT, CROSS, NATURAL)'], ['可用 ON 或 USING。等值條件使用 hash join，不需要索引。', 'Use ON or USING. Equality conditions use a hash join and need no index.'], 'SELECT c.name, o.total\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id;'],
+  ['y', ['UNION、INTERSECT、EXCEPT', 'UNION, INTERSECT, EXCEPT'], ['可加 ALL 保留重複的列。', 'Add ALL to keep duplicate rows.'], 'SELECT id FROM customers\nEXCEPT\nSELECT customer_id FROM orders;'],
+  ['y', ['IN、EXISTS、純量子查詢', 'IN, EXISTS, scalar subqueries'], ['可以參照外層的欄位。', 'Can refer to columns of the outer query.'], 'SELECT name FROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o WHERE o.customer_id = c.id\n);'],
+  ['p', 'FROM (SELECT …) AS t', ['必須取別名。不支援 LATERAL，子查詢不能參照外層的欄位。', 'An alias is required. LATERAL is not supported, so the subquery cannot refer to outer columns.'], 'SELECT t.status, t.n\nFROM (SELECT status, COUNT(*) AS n FROM orders GROUP BY status) AS t\nWHERE t.n > 10;'],
+  ['y', ['WITH、WITH RECURSIVE', 'WITH, WITH RECURSIVE'], ['遞迴最多 1000 層。', 'Recursion can go up to 1000 levels.'], 'WITH RECURSIVE n (i) AS (\n  SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5\n)\nSELECT i FROM n;'],
+  ['p', ['OVER (…)、WINDOW', 'OVER (…), WINDOW'], ['RANGE 只支援 UNBOUNDED 與 CURRENT ROW，其他範圍請用 ROWS；GROUP_CONCAT 不能當視窗函式。', 'RANGE only supports UNBOUNDED and CURRENT ROW; use ROWS for other frames. GROUP_CONCAT cannot be a window function.'], 'SELECT id, total,\n  SUM(total) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS moving\nFROM orders;'],
+  ['y', 'CASE WHEN … END', ['依條件回傳不同的值。', 'Returns different values by condition.'], 'SELECT id, CASE WHEN total >= 500 THEN \'high\' ELSE \'low\' END AS level\nFROM orders;'],
+  ['n', ['> ANY (…)、>= ALL (…)', '> ANY (…), >= ALL (…)'], ['請改用 MAX、MIN、IN 或 EXISTS。', 'Use MAX, MIN, IN, or EXISTS instead.'], 'SELECT * FROM orders\nWHERE total >= (SELECT MAX(total) FROM orders);', 'alt'],
+  ['n', ['(a, b) = (1, 2)、(a, b) IN (…)', '(a, b) = (1, 2), (a, b) IN (…)'], ['不支援整列比較，請拆成 AND 條件。', 'Row comparisons are not supported; split them into AND conditions.'], 'SELECT * FROM orders\nWHERE customer_id = 1 AND status = \'paid\';', 'alt'],
+  ['n', 'GROUP BY … WITH ROLLUP', ['請用 UNION ALL 加上總計列。', 'Add a total row with UNION ALL.'], 'SELECT status, SUM(total) AS total FROM orders GROUP BY status\nUNION ALL\nSELECT NULL, SUM(total) FROM orders;', 'alt'],
+  ['n', 'SELECT … FOR UPDATE', ['沒有跨敘述的鎖定。單一敘述本身不可分割，請把讀取與修改寫在同一句。', 'There is no locking across statements. A single statement is atomic, so read and modify in one statement.'], 'UPDATE orders SET total = total + 10 WHERE id = 1;', 'alt'],
+  ['n', ['USE INDEX、FORCE INDEX', 'USE INDEX, FORCE INDEX'], ['會自動選擇索引，可用 EXPLAIN 確認。', 'Indexes are chosen automatically; check with EXPLAIN.'], 'EXPLAIN SELECT * FROM orders WHERE customer_id = 1;', 'alt'],
+  ['n', ['資料庫.資料表', 'database.table'], ['不支援跨資料庫查詢，請先切換資料庫。', 'Cross-database queries are not supported; switch databases first.'], 'USE demo_shop;\nSELECT * FROM customers;', 'alt'],
+  ['n', 'FROM DUAL', ['直接省略 FROM。', 'Simply omit FROM.'], 'SELECT NOW();', 'alt'],
+  ['新增與修改資料', 'Changing data'],
+  ['y', ['INSERT … VALUES、INSERT … SET', 'INSERT … VALUES, INSERT … SET'], ['一個 INSERT 可新增多列，全部成功或全部取消。', 'One INSERT can add several rows; either all succeed or none do.'], 'INSERT INTO customers (name, city)\nVALUES (\'Ivy\', \'Taipei\'), (\'Jack\', \'Tainan\');'],
+  ['y', 'INSERT … SELECT', ['把查詢結果寫入資料表。', 'Writes a query result into a table.'], 'INSERT INTO customers (name, city)\nSELECT CONCAT(name, \' 2\'), city FROM customers WHERE id <= 2;'],
+  ['y', 'INSERT IGNORE', ['略過重複或不合規則的列。', 'Skips duplicate or invalid rows.'], 'INSERT IGNORE INTO customers (id, name) VALUES (1, \'Amy\');'],
+  ['p', 'ON DUPLICATE KEY UPDATE', ['新值請用 VALUES(欄位) 取得，不支援 VALUES (…) AS new 的寫法。', 'Get the new value with VALUES(column); the VALUES (…) AS new form is not supported.'], 'INSERT INTO customers (id, name) VALUES (1, \'Amy\')\nON DUPLICATE KEY UPDATE name = VALUES(name);'],
+  ['y', 'REPLACE INTO', ['主鍵或唯一值重複時，先刪除舊列再新增。', 'Deletes the old row before inserting when a primary or unique key is duplicated.'], 'REPLACE INTO customers (id, name) VALUES (1, \'Amy\');'],
+  ['y', 'UPDATE … ORDER BY … LIMIT', ['單一資料表的更新，前面可加 WITH。', 'Updates a single table; WITH can come first.'], 'UPDATE orders SET status = \'paid\'\nWHERE status = \'pending\' ORDER BY id LIMIT 3;'],
+  ['y', 'DELETE … ORDER BY … LIMIT', ['單一資料表的刪除，前面可加 WITH。', 'Deletes from a single table; WITH can come first.'], 'DELETE FROM orders WHERE status = \'shipped\' ORDER BY id LIMIT 1;'],
+  ['y', 'TRUNCATE TABLE', ['清空資料表。', 'Empties a table.'], 'TRUNCATE TABLE orders;'],
+  ['n', 'UPDATE a JOIN b …', ['不支援多表更新，請用子查詢指定要更新的列。', 'Multi-table updates are not supported; pick the rows with a subquery.'], 'UPDATE orders SET status = \'paid\'\nWHERE customer_id IN (SELECT id FROM customers WHERE id < 3);', 'alt'],
+  ['n', 'DELETE a FROM a JOIN b …', ['不支援多表刪除，請用子查詢，或設定外來鍵 ON DELETE CASCADE。', 'Multi-table deletes are not supported; use a subquery or a foreign key with ON DELETE CASCADE.'], 'DELETE FROM orders\nWHERE customer_id NOT IN (SELECT id FROM customers);', 'alt'],
+  ['n', ['LOAD DATA、INTO OUTFILE', 'LOAD DATA, INTO OUTFILE'], ['請使用介面的「匯入」與「匯出」分頁。', 'Use the Import and Export tabs of the interface.'], 'LOAD DATA INFILE \'orders.csv\' INTO TABLE orders;', 'my'],
+  ['資料庫與資料表結構', 'Databases and tables'],
+  ['y', ['CREATE DATABASE、DROP DATABASE、USE', 'CREATE DATABASE, DROP DATABASE, USE'], ['可加 IF EXISTS 或 IF NOT EXISTS。', 'IF EXISTS and IF NOT EXISTS are supported.'], 'CREATE DATABASE IF NOT EXISTS my_app;\nUSE my_app;'],
+  ['y', 'CREATE TABLE', ['支援 AUTO_INCREMENT、DEFAULT、UNIQUE、多欄主鍵與 ON UPDATE CURRENT_TIMESTAMP。', 'Supports AUTO_INCREMENT, DEFAULT, UNIQUE, multi-column primary keys, and ON UPDATE CURRENT_TIMESTAMP.'], 'CREATE TABLE IF NOT EXISTS notes (\n  id INT PRIMARY KEY AUTO_INCREMENT,\n  title VARCHAR(100) NOT NULL,\n  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n);'],
+  ['p', ['ENGINE、CHARSET、COMMENT', 'ENGINE, CHARSET, COMMENT'], ['資料表選項可以寫，但會忽略；欄位的 COMMENT 會保留。', 'Table options are accepted but ignored; column COMMENTs are kept.'], 'CREATE TABLE IF NOT EXISTS logs (\n  id INT PRIMARY KEY COMMENT \'log id\'\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;'],
+  ['y', 'ALTER TABLE … ADD / DROP COLUMN', ['可用 FIRST 或 AFTER 指定位置。', 'Use FIRST or AFTER to set the position.'], 'ALTER TABLE customers ADD COLUMN phone VARCHAR(20) AFTER email;'],
+  ['y', 'ALTER TABLE … MODIFY / CHANGE / RENAME COLUMN', ['會轉換既有資料，任何一筆無法轉換就整個取消。', 'Converts existing data; the whole change is cancelled if any row cannot be converted.'], 'ALTER TABLE customers MODIFY city VARCHAR(60);'],
+  ['p', 'ALTER TABLE … PRIMARY KEY', ['建表後不能新增或移除主鍵，但可以用 MODIFY、CHANGE 修改主鍵欄位。', 'A primary key cannot be added or dropped after creation, but MODIFY and CHANGE can alter its column.'], 'ALTER TABLE customers MODIFY id BIGINT AUTO_INCREMENT;'],
+  ['n', 'RENAME TABLE a TO b', ['請用 ALTER TABLE … RENAME TO。', 'Use ALTER TABLE … RENAME TO.'], 'ALTER TABLE orders RENAME TO sales;', 'alt'],
+  ['n', 'ALTER COLUMN … SET DEFAULT', ['請用 MODIFY 重寫整個欄位定義。', 'Restate the whole column definition with MODIFY.'], 'ALTER TABLE customers MODIFY city VARCHAR(30) DEFAULT \'Taipei\';', 'alt'],
+  ['n', ['CREATE TABLE … LIKE、… AS SELECT', 'CREATE TABLE … LIKE, … AS SELECT'], ['請先建表，再用 INSERT … SELECT 複製資料。', 'Create the table first, then copy data with INSERT … SELECT.'], 'CREATE TABLE city_list (city VARCHAR(30));\nINSERT INTO city_list SELECT DISTINCT city FROM customers;', 'alt'],
+  ['n', 'CREATE TEMPORARY TABLE', ['單一查詢內的暫時結果可用 WITH。', 'For temporary results within one query, use WITH.'], 'WITH big AS (SELECT * FROM orders WHERE total > 500)\nSELECT status, COUNT(*) AS n FROM big GROUP BY status;', 'alt'],
+  ['n', 'GENERATED ALWAYS AS (…)', ['不支援產生欄位，請在查詢時計算。', 'Generated columns are not supported; compute the value in the query.'], 'SELECT id, total, ROUND(total * 0.05, 2) AS tax FROM orders;', 'alt'],
+  ['n', ['PARTITION BY（資料表分割）', 'PARTITION BY (table partitioning)'], ['不支援資料表分割，請以索引加速查詢。', 'Table partitioning is not supported; speed up queries with indexes.'], 'CREATE TABLE t (id INT PRIMARY KEY) PARTITION BY HASH(id) PARTITIONS 4;', 'my'],
+  ['索引與條件約束', 'Indexes and constraints'],
+  ['y', ['CREATE INDEX、DROP INDEX、UNIQUE', 'CREATE INDEX, DROP INDEX, UNIQUE'], ['也可以寫在 CREATE TABLE 或 ALTER TABLE 裡，支援多欄索引。', 'Also allowed in CREATE TABLE and ALTER TABLE; multi-column indexes are supported.'], 'CREATE INDEX idx_status_date ON orders (status, ordered_at);'],
+  ['p', ['INDEX (name(10))、INDEX (name DESC)', 'INDEX (name(10)), INDEX (name DESC)'], ['可以寫，但前綴長度與排序方向會忽略，一律以整個值建立索引。', 'Accepted, but the prefix length and direction are ignored; the whole value is indexed.'], 'CREATE INDEX idx_name ON customers (name(10));'],
+  ['n', ['INDEX ((運算式))', 'INDEX ((expression))'], ['請把結果存成一個欄位，再為它建立索引。', 'Store the result in a column and index that column.'], 'ALTER TABLE customers ADD COLUMN name_lower VARCHAR(50);\nUPDATE customers SET name_lower = LOWER(name);\nCREATE INDEX idx_name_lower ON customers (name_lower);', 'alt'],
+  ['n', ['FULLTEXT、MATCH … AGAINST', 'FULLTEXT, MATCH … AGAINST'], ['請用 LIKE 或 REGEXP，會掃描整張表。', 'Use LIKE or REGEXP, which scan the whole table.'], 'SELECT * FROM customers WHERE email LIKE \'%example%\';', 'alt'],
+  ['y', 'FOREIGN KEY … REFERENCES', ['動作可用 RESTRICT、NO ACTION、CASCADE、SET NULL。只檢查透過本工具寫入的資料。', 'Actions: RESTRICT, NO ACTION, CASCADE, SET NULL. Only writes made through this tool are checked.'], 'ALTER TABLE orders ADD CONSTRAINT fk_customer\nFOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE;'],
+  ['y', 'CHECK', ['條件不成立時拒絕寫入。', 'Rejects writes that do not satisfy the condition.'], 'ALTER TABLE orders ADD CONSTRAINT chk_total CHECK (total >= 0);'],
+  ['欄位型別', 'Column types'],
+  ['p', ['TINYINT、INT、BIGINT、BOOLEAN', 'TINYINT, INT, BIGINT, BOOLEAN'], ['都存成 JavaScript 數字：不檢查各型別的範圍，超過 2^53 會失去精度。', 'Stored as JavaScript numbers: ranges are not checked, and precision is lost beyond 2^53.'], 'CREATE TABLE IF NOT EXISTS counters (\n  id INT PRIMARY KEY,\n  hits BIGINT UNSIGNED DEFAULT 0\n);'],
+  ['p', ['DECIMAL、FLOAT、DOUBLE', 'DECIMAL, FLOAT, DOUBLE'], ['DECIMAL 會依小數位數四捨五入，但不檢查總位數，運算仍是浮點數。', 'DECIMAL is rounded to its decimal places, but total digits are not checked and arithmetic is floating point.'], 'SELECT 0.1 + 0.2 AS raw, ROUND(0.1 + 0.2, 2) AS rounded;'],
+  ['y', ['CHAR、VARCHAR、TEXT、ENUM', 'CHAR, VARCHAR, TEXT, ENUM'], ['會檢查 CHAR、VARCHAR 的長度與 ENUM 的選項。', 'CHAR and VARCHAR lengths and ENUM options are checked.'], 'CREATE TABLE IF NOT EXISTS shirts (\n  id INT PRIMARY KEY,\n  size ENUM(\'S\', \'M\', \'L\') NOT NULL\n);'],
+  ['p', 'SET(\'a\', \'b\')', ['可以建立，但存成一般字串，不檢查選項。', 'Can be created, but it is stored as a plain string and options are not checked.'], 'CREATE TABLE IF NOT EXISTS posts (\n  id INT PRIMARY KEY,\n  tags SET(\'news\', \'tech\')\n);'],
+  ['y', ['DATE、DATETIME、TIMESTAMP、TIME', 'DATE, DATETIME, TIMESTAMP, TIME'], ['存成字串，採本地時區。', 'Stored as strings in the local time zone.'], 'SELECT * FROM orders\nWHERE ordered_at BETWEEN \'2026-01-01\' AND \'2026-03-31\';'],
+  ['y', 'JSON', ['存成物件或陣列，不能建立索引。', 'Stored as an object or array; cannot be indexed.'], 'UPDATE customers SET profile = \'{"vip": true, "tags": ["app"]}\'\nWHERE id = 1;'],
+  ['p', 'BLOB', ['內容要在 JavaScript 以參數傳入 Blob 或 ArrayBuffer。不能建立索引，介面上也不能編輯。', 'Pass a Blob or ArrayBuffer as a parameter in JavaScript. Cannot be indexed, or edited in the interface.'], 'CREATE TABLE IF NOT EXISTS photos (\n  id INT PRIMARY KEY AUTO_INCREMENT,\n  data BLOB\n);'],
+  ['n', ['GEOMETRY、POINT', 'GEOMETRY, POINT'], ['請用兩個數字欄位存座標。', 'Store coordinates in two numeric columns.'], 'CREATE TABLE places (\n  id INT PRIMARY KEY,\n  lat DOUBLE,\n  lng DOUBLE\n);', 'alt'],
+  ['運算子與函式', 'Operators and functions'],
+  ['p', ['=、<、>、BETWEEN、IN', '=, <, >, BETWEEN, IN'], ['字串比較區分大小寫；MySQL 預設不區分。', 'String comparison is case-sensitive, unlike the MySQL default.'], 'SELECT * FROM customers WHERE LOWER(name) = \'amy lin\';'],
+  ['y', ['LIKE、REGEXP、RLIKE', 'LIKE, REGEXP, RLIKE'], ['不區分大小寫，加上 BINARY 則區分。', 'Case-insensitive unless you add BINARY.'], 'SELECT name FROM customers WHERE name LIKE BINARY \'A%\';'],
+  ['n', 'COLLATE', ['比較時用 LOWER() 或 BINARY 控制是否區分大小寫。', 'Control case sensitivity with LOWER() or BINARY.'], 'SELECT name FROM customers ORDER BY LOWER(name);', 'alt'],
+  ['n', ['&、|、^、~、<<、>>', '&, |, ^, ~, <<, >>'], ['不支援位元運算。', 'Bitwise operators are not supported.'], 'SELECT 5 & 3, 1 << 2;', 'my'],
+  ['y', ['COUNT、SUM、AVG、MIN、MAX、GROUP_CONCAT', 'COUNT, SUM, AVG, MIN, MAX, GROUP_CONCAT'], ['可加 DISTINCT；GROUP_CONCAT 可加 ORDER BY 與 SEPARATOR。', 'DISTINCT is allowed; GROUP_CONCAT accepts ORDER BY and SEPARATOR.'], 'SELECT city, GROUP_CONCAT(name ORDER BY name SEPARATOR \'; \') AS names\nFROM customers GROUP BY city;'],
+  ['n', ['STDDEV、VARIANCE', 'STDDEV, VARIANCE'], ['可用 AVG 與 SQRT 計算。', 'Compute them with AVG and SQRT.'], 'SELECT SQRT(AVG(total * total) - AVG(total) * AVG(total)) AS stddev\nFROM orders;', 'alt'],
+  ['p', ['字串函式', 'String functions'], ['支援 CONCAT、SUBSTRING、TRIM、REPLACE、LPAD、LOCATE 等；沒有 SUBSTRING_INDEX、FIND_IN_SET、FORMAT、MD5。', 'CONCAT, SUBSTRING, TRIM, REPLACE, LPAD, LOCATE, and others work; SUBSTRING_INDEX, FIND_IN_SET, FORMAT, and MD5 do not.'], 'SELECT UPPER(name), SUBSTRING(email, 1, LOCATE(\'@\', email) - 1) AS account\nFROM customers;'],
+  ['p', ['數值函式', 'Numeric functions'], ['支援 ROUND、FLOOR、CEIL、ABS、MOD、POW、SQRT、RAND 等；沒有 LOG、EXP、PI、SIN。', 'ROUND, FLOOR, CEIL, ABS, MOD, POW, SQRT, RAND, and others work; LOG, EXP, PI, and SIN do not.'], 'SELECT ROUND(12.345, 2), CEIL(1.2), MOD(7, 3), POW(2, 10);'],
+  ['p', ['日期函式、INTERVAL', 'Date functions, INTERVAL'], ['支援 NOW、DATEDIFF、DATE_ADD、DATE_FORMAT、YEAR 等；沒有 TIMESTAMPDIFF、EXTRACT、STR_TO_DATE、LAST_DAY、WEEK。', 'NOW, DATEDIFF, DATE_ADD, DATE_FORMAT, YEAR, and others work; TIMESTAMPDIFF, EXTRACT, STR_TO_DATE, LAST_DAY, and WEEK do not.'], 'SELECT DATE_FORMAT(ordered_at, \'%Y-%m\') AS month, COUNT(*) AS n\nFROM orders\nWHERE ordered_at < NOW() + INTERVAL 1 DAY\nGROUP BY month ORDER BY month;'],
+  ['p', ['JSON 函式、->、->>', 'JSON functions, ->, ->>'], ['支援 JSON_EXTRACT、JSON_UNQUOTE、JSON_LENGTH；沒有 JSON_SET、JSON_OBJECT、JSON_CONTAINS、JSON_TABLE。', 'JSON_EXTRACT, JSON_UNQUOTE, and JSON_LENGTH work; JSON_SET, JSON_OBJECT, JSON_CONTAINS, and JSON_TABLE do not.'], 'SELECT name, profile->>\'$.vip\' AS vip, JSON_LENGTH(profile, \'$.tags\') AS tags\nFROM customers;'],
+  ['y', ['CAST、CONVERT', 'CAST, CONVERT'], ['轉換型別。', 'Converts between types.'], 'SELECT CAST(\'42\' AS SIGNED), CONVERT(\'2026-01-02\', DATE);'],
+  ['交易、程式與管理', 'Transactions, programs, and administration'],
+  ['n', ['BEGIN、COMMIT、ROLLBACK', 'BEGIN, COMMIT, ROLLBACK'], ['IndexedDB 的交易閒置時會自動提交。每個敘述本身不可分割，請把多列寫入合併成一句。', 'Idle IndexedDB transactions commit automatically. Each statement is atomic, so combine several rows into one.'], 'INSERT INTO customers (name) VALUES (\'Ivy\'), (\'Jack\'), (\'Kate\');', 'alt'],
+  ['n', 'CREATE VIEW', ['請用 WITH，或把查詢存成 Playground 的 .sql 檔。', 'Use WITH, or save the query as a .sql file in the Playground.'], 'WITH paid AS (SELECT * FROM orders WHERE status = \'paid\')\nSELECT COUNT(*) FROM paid;', 'alt'],
+  ['n', 'CREATE TRIGGER', ['更新時間可用 ON UPDATE CURRENT_TIMESTAMP，連鎖刪除可用外來鍵，其他邏輯請寫在程式裡。', 'Use ON UPDATE CURRENT_TIMESTAMP for timestamps and foreign keys for cascades; put other logic in your code.'], 'ALTER TABLE customers ADD COLUMN updated_at DATETIME\n  DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;', 'alt'],
+  ['n', ['CREATE PROCEDURE、FUNCTION、EVENT', 'CREATE PROCEDURE, FUNCTION, EVENT'], ['請在 JavaScript 裡實作。', 'Implement these in JavaScript.'], 'CREATE PROCEDURE p() SELECT 1;', 'my'],
+  ['n', ['PREPARE、EXECUTE', 'PREPARE, EXECUTE'], ['在 JavaScript 以 ? 綁定參數：conn.query(sql, params)。', 'Bind parameters with ? in JavaScript: conn.query(sql, params).'], 'PREPARE s FROM \'SELECT * FROM orders WHERE id = ?\';', 'my'],
+  ['n', ['@變數、@@系統變數', '@variables, @@system variables'], ['請用 WITH 或子查詢保存中間結果。', 'Keep intermediate results in WITH or a subquery.'], 'WITH v AS (SELECT AVG(total) AS a FROM orders)\nSELECT o.id, o.total FROM orders o CROSS JOIN v WHERE o.total > v.a;', 'alt'],
+  ['p', 'SET', ['只支援 FOREIGN_KEY_CHECKS，只影響目前的連線。', 'Only FOREIGN_KEY_CHECKS is supported, and it affects only the current connection.'], 'SET FOREIGN_KEY_CHECKS = 0;'],
+  ['n', 'LAST_INSERT_ID()', ['在 JavaScript 讀取結果的 insertId；在 SQL 裡可查詢最大的主鍵。', 'Read insertId from the result in JavaScript; in SQL, query the largest primary key.'], 'SELECT MAX(id) FROM customers;', 'alt'],
+  ['p', 'SHOW', ['支援 DATABASES、TABLES、COLUMNS、INDEX、CREATE TABLE；沒有 VARIABLES、TABLE STATUS、PROCESSLIST、WARNINGS。', 'DATABASES, TABLES, COLUMNS, INDEX, and CREATE TABLE work; VARIABLES, TABLE STATUS, PROCESSLIST, and WARNINGS do not.'], 'SHOW TABLES;\nSHOW CREATE TABLE orders;'],
+  ['n', 'information_schema', ['請用 SHOW 與 DESCRIBE。', 'Use SHOW and DESCRIBE.'], 'SHOW TABLES;\nDESCRIBE customers;', 'alt'],
+  ['p', ['DESCRIBE、EXPLAIN', 'DESCRIBE, EXPLAIN'], ['EXPLAIN 顯示使用的索引；沒有 EXPLAIN ANALYZE。', 'EXPLAIN shows the index used; EXPLAIN ANALYZE is not available.'], 'DESCRIBE orders;\nEXPLAIN SELECT * FROM orders WHERE id > 100;'],
+  ['n', 'LOCK TABLES', ['寫入會自動排隊，不需要手動鎖定。', 'Writes are queued automatically, so manual locking is unnecessary.'], 'LOCK TABLES orders WRITE;', 'my'],
+  ['n', ['CREATE USER、GRANT', 'CREATE USER, GRANT'], ['沒有使用者與權限，能開啟網頁的人就能存取全部資料。', 'There are no users or privileges; anyone who can open the page can access all data.'], 'GRANT SELECT ON demo_shop.* TO \'reader\';', 'my'],
+  ['n', ['OPTIMIZE、ANALYZE、CHECK TABLE', 'OPTIMIZE, ANALYZE, CHECK TABLE'], ['儲存空間由瀏覽器管理。', 'The browser manages storage.'], 'OPTIMIZE TABLE orders;', 'my'],
+];
+const supText = x => typeof x === 'string' ? x : x[lang === 'en' ? 1 : 0];
+async function copyText(text, host) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* 沒有權限或不是安全來源時改用舊方法 */ }
+  const t = h('textarea', { value: text, style: 'position:fixed;left:0;top:0;opacity:0' }), was = document.activeElement;
+  host.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); was?.focus({ preventScroll: true }); return ok;
+}
+const sup = { el: null, tip: null, btn: null, timer: 0 };
+function supTipHide() { clearTimeout(sup.timer); sup.tip?.remove(); sup.btn?.setAttribute('aria-expanded', 'false'); sup.tip = sup.btn = null; }
+const supTipLater = () => { clearTimeout(sup.timer); sup.timer = setTimeout(supTipHide, 250); }; // 留時間讓滑鼠移進提示
+function supTip(btn, [, syntax, desc, sql, kind]) {
+  clearTimeout(sup.timer); if (sup.btn === btn) return;
+  supTipHide();
+  const copy = h('button', { type: 'button', className: 'b', onclick: async () => { copy.textContent = await copyText(sql, tip) ? $t`已複製` : $t`複製失敗`; setTimeout(() => { copy.textContent = $t`複製`; }, 1500); } }, $t`複製`);
+  const tip = h('div', { id: 'suptip', role: 'group', 'aria-label': supText(syntax), onmouseenter: () => clearTimeout(sup.timer), onmouseleave: supTipLater },
+    h('p', {}, supText(desc)), h('div', { className: 'row' }, h('b', {}, kind === 'alt' ? $t`替代寫法` : kind === 'my' ? $t`MySQL 語法（此處無法執行）` : $t`範例`), copy), code(sql));
+  btn.after(tip); btn.setAttribute('aria-expanded', 'true'); Object.assign(sup, { tip, btn }); // 放在按鈕後面，按 Tab 就能移到「複製」
+  const b = btn.getBoundingClientRect(), r = tip.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(b.right - r.width, innerWidth - r.width - 8)) + 'px';
+  tip.style.top = Math.max(8, b.bottom + r.height + 4 > innerHeight ? b.top - r.height - 2 : b.bottom + 2) + 'px';
+}
+function supMove(x, y) { // 標題列至少留一部分在畫面內，才拖得回來
+  const e = sup.el; x = Math.max(80 - e.offsetWidth, Math.min(x, innerWidth - 80)); y = Math.max(0, Math.min(y, innerHeight - 40));
+  e.style.left = x + 'px'; e.style.top = y + 'px'; supTipHide();
+}
+function supClose() { supTipHide(); if (sup.el) sup.el.hidden = true; $('#supo').setAttribute('aria-expanded', 'false'); $('#supo').focus(); }
+function supOpen() {
+  $('#supo').setAttribute('aria-expanded', 'true');
+  if (!sup.el) supBuild();
+  sup.el.hidden = false; supMove(sup.el.offsetLeft, sup.el.offsetTop); $('#supq').focus();
+}
+function supBuild() {
+  const ST = { y: '✓ ' + $t`支援`, p: '△ ' + $t`部分支援`, n: '✕ ' + $t`不支援` }, body = h('tbody'), none = h('p', { className: 'mut', hidden: true }, $t`沒有符合的語法。`);
+  let group;
+  const rows = SUPPORT.map(x => {
+    if (x.length === 2) { group = { tr: h('tr', {}, h('th', { colSpan: 3, scope: 'colgroup' }, supText(x))), n: 0 }; return { group, head: true }; }
+    const btn = h('button', { type: 'button', className: 'lk', 'aria-expanded': 'false', 'aria-label': `${$t`查看`} ${supText(x[1])}`, onmouseenter: () => supTip(btn, x), onmouseleave: supTipLater, onfocus: () => supTip(btn, x), onclick: () => supTip(btn, x) }, $t`查看`);
+    const td = h('td', { onfocusout: e => { if (e.relatedTarget && !td.contains(e.relatedTarget)) supTipHide(); } }, btn);
+    return { x, group, tr: h('tr', {}, h('td', { className: 'mono' }, supText(x[1])), h('td', { className: 'st-' + x[0] }, ST[x[0]]), td), text: [x[1], x[2], x[3]].flat().join(' ').toLowerCase() };
+  });
+  body.append(...rows.map(r => r.head ? r.group.tr : r.tr));
+  const q = h('input', { id: 'supq', type: 'search', placeholder: $t`搜尋語法`, 'aria-label': $t`搜尋語法`, oninput: () => filter() });
+  const st = h('select', { 'aria-label': $t`支援狀態`, onchange: () => filter() }, opt('', $t`全部`), ...Object.entries(ST).map(([k, v]) => opt(k, v)));
+  const filter = () => {
+    supTipHide(); const s = q.value.trim().toLowerCase();
+    for (const r of rows) if (r.head) r.group.n = 0; else { r.tr.hidden = !(r.text.includes(s) && (!st.value || r.x[0] === st.value)); r.group.n += !r.tr.hidden; }
+    for (const r of rows) if (r.head) r.group.tr.hidden = !r.group.n;
+    none.hidden = rows.some(r => r.head && r.group.n);
+  };
+  const bar = h('header', { tabIndex: 0, 'aria-label': $t`拖曳或按方向鍵移動視窗` }, h('b', { id: 'supt' }, $t`SQL 語法支援清單`), h('button', { type: 'button', className: 'lk', 'aria-label': $t`關閉`, title: $t`關閉`, onclick: supClose }, '✕'));
+  let grab = null;
+  bar.addEventListener('pointerdown', e => { if (e.button || e.target.closest('button')) return; e.preventDefault(); bar.focus({ preventScroll: true }); bar.setPointerCapture(e.pointerId); grab = [e.clientX - sup.el.offsetLeft, e.clientY - sup.el.offsetTop]; });
+  bar.addEventListener('pointermove', e => { if (grab) supMove(e.clientX - grab[0], e.clientY - grab[1]); });
+  for (const k of ['pointerup', 'pointercancel']) bar.addEventListener(k, () => { if (grab) { grab = null; store.set('sup', [sup.el.offsetLeft, sup.el.offsetTop]); } });
+  bar.addEventListener('keydown', e => { const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; if (d && e.target === bar) { e.preventDefault(); supMove(sup.el.offsetLeft + d[0], sup.el.offsetTop + d[1]); store.set('sup', [sup.el.offsetLeft, sup.el.offsetTop]); } });
+  sup.el = h('section', { id: 'sup', role: 'dialog', 'aria-labelledby': 'supt', onkeydown: e => { if (e.key !== 'Escape') return; e.stopPropagation(); if (sup.tip) { const b = sup.btn; b.focus(); supTipHide(); } else supClose(); } }, bar,
+    h('div', { className: 'row' }, q, st), h('div', { className: 'sc', onscroll: supTipHide }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'MySQL'), h('th', {}, $t`本工具的 SQL`), h('th', {}, $t`說明與範例`))), body), none));
+  document.body.append(sup.el);
+  const p = store.get('sup', null); supMove(...(Array.isArray(p) ? p : [Math.max(8, (innerWidth - sup.el.offsetWidth) / 2 - 120), 70]));
+  addEventListener('resize', () => { if (!sup.el.hidden) supMove(sup.el.offsetLeft, sup.el.offsetTop); });
 }
 
 /* ── 儲存空間用量 ── */
