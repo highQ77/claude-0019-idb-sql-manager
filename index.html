@@ -508,6 +508,8 @@ const code = sql => h('pre', { innerHTML: paint(sql) });
 
 /* ── 程式碼提示 ── */
 const PHRASES = [...KW, 'GROUP BY', 'ORDER BY', 'PARTITION BY', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'UNION ALL', 'IS NULL', 'IS NOT NULL', 'NOT NULL', 'PRIMARY KEY', 'FOREIGN KEY', 'ON DELETE', 'ON UPDATE', 'ON DUPLICATE KEY UPDATE', 'WITH RECURSIVE'];
+// 表名或條件之後可以接的子句，依常用程度排列
+const CLAUSES = ['WHERE', 'JOIN', 'LEFT JOIN', 'INNER JOIN', 'RIGHT JOIN', 'CROSS JOIN', 'NATURAL JOIN', 'ON', 'USING', 'GROUP BY', 'ORDER BY', 'HAVING', 'LIMIT', 'OFFSET', 'UNION', 'UNION ALL', 'INTERSECT', 'EXCEPT', 'WINDOW', 'AS', 'SET', 'SELECT', 'VALUES'];
 const STARTS = ['SELECT', 'SELECT * FROM', 'INSERT INTO', 'UPDATE', 'DELETE FROM', 'REPLACE INTO', 'WITH', 'WITH RECURSIVE', 'CREATE TABLE', 'CREATE INDEX', 'CREATE DATABASE', 'ALTER TABLE', 'DROP TABLE', 'DROP INDEX', 'DROP DATABASE', 'TRUNCATE TABLE', 'SHOW TABLES', 'SHOW DATABASES', 'SHOW CREATE TABLE', 'SHOW INDEX FROM', 'DESCRIBE', 'EXPLAIN', 'USE', 'SET FOREIGN_KEY_CHECKS ='];
 const catalogs = new Map(); // 資料庫 → Promise<Map<表, 欄位[]>>；結構可能改變時由 tree() 清空
 function catalog(d) {
@@ -533,7 +535,7 @@ function scanTables(ts) {
       const j = up(ts[i + 1]) === 'AS' ? i + 2 : i + 1, name = unq(ts[i]), al = isId(ts[j]) ? unq(ts[j]) : null;
       refs.push({ name, alias: al ?? name }); expect = false;
       if (al !== null) i = j;
-    } else if (['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE', 'REFERENCES', 'DESCRIBE', 'TRUNCATE'].includes(u) && !(u === 'UPDATE' && ['KEY', 'ON'].includes(up(ts[i - 1])))) { expect = true; from = u === 'FROM' || u === 'JOIN'; }
+    } else if (['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE', 'REFERENCES', 'DESCRIBE', 'TRUNCATE'].includes(u) && !(u === 'UPDATE' && ['KEY', 'ON'].includes(up(ts[i - 1]))) && !(u === 'TABLE' && ['FROM', 'JOIN'].includes(up(ts[i - 1])))) { expect = true; from = u === 'FROM' || u === 'JOIN'; }
     else if (u === ',' && from && !expect) expect = isId(ts[i - 1]) || ts[i - 1]?.v === ')';
     else if (expect && ['IF', 'NOT', 'EXISTS'].includes(u)) continue;
     else { expect = false; if (['WHERE', 'GROUP', 'ORDER', 'HAVING', 'LIMIT', 'SELECT', 'SET', 'ON', 'USING', 'UNION', '('].includes(u)) from = false; }
@@ -553,7 +555,11 @@ async function suggest(src, pos, db, manual) {
   if (!typed && !manual && prev?.v !== '.') return null;
   if (!typed && prev?.v === '.' && last !== prev) return null;
   const rest = solid(lex(src)).filter(t => t.s >= (b[0]?.s ?? from)), semi = rest.findIndex(t => t.v === ';'), stmt = semi < 0 ? rest : rest.slice(0, semi);
-  const cat = await catalog(db), { refs } = scanTables(stmt), items = [];
+  const { refs } = scanTables(typed ? stmt.filter(t => t.s !== from) : stmt); // 正在輸入的字不算別名
+  // 表名後面的字可能是別名，也可能是 WHERE、JOIN 等子句的開頭
+  const maybeAlias = typed && !tick && isId(last) && scanTables([...b, last]).refs.length === scanTables(b).refs.length && scanTables([...b, last]).refs.some((r, i) => r.alias !== scanTables(b).refs[i].alias);
+  if (maybeAlias && up(prev) === 'AS') return null;
+  const cat = await catalog(db), items = [];
   const quote = n => tick || !/^[A-Za-z_]\w*$/.test(n) || KW.has(n.toUpperCase()) ? Q(n) : n;
   const table = n => [...cat.keys()].find(t => t === n) ?? [...cat.keys()].find(t => t.toLowerCase() === n.toLowerCase());
   const add = (rank, kind, label, detail, insert = quote(label)) => items.push({ rank, kind, label, detail, insert });
@@ -566,12 +572,15 @@ async function suggest(src, pos, db, manual) {
     stmt.forEach((t, i) => { if (isId(t) && ['WITH', 'RECURSIVE', ','].includes(up(stmt[i - 1])) && up(stmt[i + 1]) === 'AS' && stmt[i + 2]?.v === '(') add(0, 'table', unq(t), 'WITH'); });
     if (['TABLE', 'UPDATE', 'INTO'].includes(up(prev))) word(2, ['IF EXISTS', 'IF NOT EXISTS'], $t`關鍵字`);
   } else if (!b.length) word(0, STARTS, $t`關鍵字`);
+  else if (maybeAlias) { word(0, CLAUSES, $t`關鍵字`); if (['CREATE', 'ALTER'].includes(up(b[0]))) word(1, PHRASES, $t`關鍵字`); }
   else {
-    const operand = !prev || (prev.k === 'o' && prev.v !== ')') || (prev.k === 'w' && KW.has(up(prev)) && !['NULL', 'END', 'TRUE', 'FALSE'].includes(up(prev))); // 前面是運算子或關鍵字：接著應是欄位或函式
+    const named = up(prev) === 'TABLE' && ['FROM', 'JOIN'].includes(up(b.at(-2))); // 把保留字 table 當表名
+    const operand = !named && (!prev || (prev.k === 'o' && prev.v !== ')') || (prev.k === 'w' && KW.has(up(prev)) && !['NULL', 'END', 'TRUE', 'FALSE'].includes(up(prev)))); // 前面是運算子或關鍵字：接著應是欄位或函式
     const names = refs.filter(r => table(r.name)), ddl = ['CREATE', 'ALTER'].includes(up(b[0]));
     if (names.length) new Set(names.map(r => r.name)).forEach(n => cols(operand ? 0 : 2, n)); else if (!ddl) for (const t of cat.keys()) cols(3, t);
     for (const r of refs) if (r.alias !== r.name) add(operand ? 1 : 3, 'table', r.alias, $t`別名`);
     if (ddl) word(1, IDBSQL.types, $t`型態`);
+    if (!operand) word(1, CLAUSES, $t`關鍵字`);
     word(1, PHRASES, $t`關鍵字`);
     if (!tick) for (const f of FNS) add(2, 'fn', f, $t`函式`, (pre && pre === low ? f.toLowerCase() : f) + '()');
     for (const t of cat.keys()) add(3, 'table', t, $t`資料表`);
@@ -580,7 +589,7 @@ async function suggest(src, pos, db, manual) {
   const list = items.map((x, i) => ({ ...x, i, at: at(x) })).filter(x => (x.at === 0 || (x.at > 0 && low.length > 1)) && !seen.has(x.kind + x.label) && seen.add(x.kind + x.label))
     .sort((x, y) => (x.at > 0) - (y.at > 0) || x.rank - y.rank || (x.label.length !== low.length) - (y.label.length !== low.length) || x.i - y.i).slice(0, 60);
   if (!list.length || (!manual && list.some(x => x.at === 0 && x.label.length === low.length))) return null; // 已經打完整個字
-  return { from, items: list };
+  return { from, items: list, soft: maybeAlias && low.length === 1 }; // 只打一個字母時可能真的是別名
 }
 
 const ac = { el: h('ul', { id: 'ac', role: 'listbox', 'aria-label': $t`程式碼提示`, hidden: true }), seq: 0, ed: null, items: [], i: 0 };
@@ -592,7 +601,7 @@ function acPick(i) {
   ac.el.children[ac.i].scrollIntoView({ block: 'nearest' });
   ac.ed.ta.setAttribute('aria-activedescendant', 'ac' + ac.i);
 }
-function acAccept(i = ac.i) {
+function acAccept(i = Math.max(ac.i, 0)) {
   const { ed, items, from } = ac, x = items[i]; let end = ed.ta.selectionStart;
   acClose();
   if (x.insert.startsWith('`') && ed.ta.value[end] === '`') end++;
@@ -612,7 +621,7 @@ async function acOpen(ed, manual) {
   const c = ed.rect(r.from), b = ac.el.getBoundingClientRect();
   ac.el.style.left = Math.max(4, Math.min(c.left, innerWidth - b.width - 4)) + 'px';
   ac.el.style.top = (c.bottom + b.height + 4 > innerHeight && c.top > b.height ? c.top - b.height - 2 : c.bottom + 2) + 'px';
-  acPick(0);
+  if (r.soft) ac.i = -1; else acPick(0); // 不預先選取：Enter 仍是換行，Tab 或方向鍵才接受
 }
 addEventListener('resize', acClose);
 
@@ -707,7 +716,7 @@ function sqlEditor(o) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '/' || e.code === 'Slash')) { e.preventDefault(); acClose(); toggleComment(ed); return mark(); }
     if (e.key === ' ' && e.ctrlKey) { e.preventDefault(); return acOpen(ed, true); }
     if (ac.ed !== ed) return;
-    const go = { ArrowDown: () => acPick(ac.i + 1), ArrowUp: () => acPick(ac.i - 1), Enter: () => acAccept(), Tab: () => acAccept(), Escape: acClose }[e.key];
+    const go = { ArrowDown: () => acPick(ac.i + 1), ArrowUp: () => acPick(Math.max(ac.i, 0) - 1), Enter: ac.i < 0 ? null : () => acAccept(), Tab: () => acAccept(), Escape: acClose }[e.key];
     if (go && !e.shiftKey) { e.preventDefault(); go(); } else if (/^(Arrow|Home|End|Page)/.test(e.key)) acClose();
   });
   ta.addEventListener('pointerdown', () => {
