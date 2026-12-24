@@ -68,10 +68,10 @@ addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時
 <h2 id="tour">介面導覽</h2>
 <div class="w"><table><thead><tr><th>位置</th><th>分頁</th><th>用途</th></tr></thead><tbody>
 <tr><td rowspan="2">伺服器</td><td>資料庫</td><td>列出、建立、刪除資料庫</td></tr><tr><td>SQL</td><td>執行不限資料庫的查詢，例如 <code>SHOW DATABASES</code></td></tr>
-<tr><td rowspan="4">資料庫</td><td>結構</td><td>列出資料表與列數，建立新資料表</td></tr><tr><td>SQL</td><td>對這個資料庫執行查詢</td></tr><tr><td>匯出／匯入</td><td>備份與還原多張資料表</td></tr><tr><td>操作</td><td>刪除資料庫</td></tr>
+<tr><td rowspan="4">資料庫</td><td>結構</td><td>列出資料表與列數，建立新資料表；檢視、編輯、刪除檢視表、程序、函式與觸發程序</td></tr><tr><td>SQL</td><td>對這個資料庫執行查詢</td></tr><tr><td>匯出／匯入</td><td>備份與還原多張資料表</td></tr><tr><td>操作</td><td>刪除資料庫</td></tr>
 <tr><td rowspan="7">資料表</td><td>瀏覽</td><td>分頁檢視；點欄位名稱排序；用 WHERE 列篩選</td></tr><tr><td>結構</td><td>欄位、索引、建表語法；新增或刪除欄位與索引</td></tr><tr><td>SQL</td><td>可一鍵帶入 SELECT、INSERT、UPDATE、DELETE 範本，雙擊右側欄位名稱可插入</td></tr><tr><td>搜尋</td><td>逐欄填條件，自動組成 WHERE</td></tr><tr><td>新增</td><td>以表單新增一列</td></tr><tr><td>匯出／匯入</td><td>單張資料表的 SQL、JSON、CSV 匯出，以及 JSON、SQL 匯入</td></tr><tr><td>操作</td><td>重新命名、清空、刪除</td></tr>
 </tbody></table></div>
-<p>在 SQL 分頁按 <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> 執行。多個敘述以分號隔開，遇到錯誤就停止，之前的敘述已經生效。最近 30 筆查詢會保留在「歷史查詢」，每個結果最多顯示 1,000 列。</p>
+<p>在 SQL 分頁按 <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> 執行。多個敘述以分號隔開，遇到錯誤就停止，之前的敘述已經生效。<code>BEGIN</code> 與 <code>COMMIT</code> 要在同一次執行裡，沒有以 <code>COMMIT</code> 結束的交易會自動復原。最近 30 筆查詢會保留在「歷史查詢」，每個結果最多顯示 1,000 列。</p>
 
 <p>左側的選單可切換語言與主題，選擇會記在瀏覽器裡。語言預設為英文；主題有淺色、深色、復古紙張、森林、午夜五種，預設跟隨系統的淺色或深色設定，手冊也會套用相同的主題。下方顯示 IndexedDB 的使用容量與配額，這是瀏覽器提供的估計值，刪除資料後可能過一段時間才會下降。在介面執行 <code>DROP</code> 或 <code>TRUNCATE</code> 後，會促使 Chrome 與 Edge 提早回收空間；刪除整個資料庫通常幾秒內就會釋放，刪除單張大資料表可能只先釋放一部分。Safari 回報的用量在刪除後不會下降，Firefox 只提供整個來源的總用量，因此在這些瀏覽器改為顯示「資料大小（估算）」：由介面讀取所有資料加總，刪除後立即反映，但不等於實際占用的磁碟空間。資料量大時會降低重新計算的頻率。</p>
 
@@ -80,7 +80,7 @@ addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時
 <ul>
 <li>可以新增、改名、刪除，也可以開啟電腦上的 <code>.sql</code> 檔或下載。開啟的檔案是複本，不會改到原檔。</li>
 <li>內容會自動存進 IndexedDB 的 <code>__myidxdb_admin__</code> 資料庫。介面不會列出它，但清除網站資料時會一併刪除，重要的內容請下載保存。</li>
-<li>每個檔案各自記住要使用的資料庫。每次執行都使用新的連線，<code>SET</code> 的設定不會延續到下一次。</li>
+<li>每個檔案各自記住要使用的資料庫。每次執行都使用新的連線，<code>SET</code> 的設定、<code>@</code> 變數與暫存表不會延續到下一次，未提交的交易會自動復原。</li>
 <li>同一個檔案不要在兩個瀏覽器分頁同時編輯，後儲存的會覆蓋先儲存的。</li>
 </ul>
 <h3>編輯器操作</h3>
@@ -92,7 +92,7 @@ addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd>、<kbd>Tab</kbd>／<kbd>Enter</kbd>、<kbd>Esc</kbd></td><td>選擇、插入、關閉提示</td></tr>
 </tbody></table></div>
 <p>按標題旁的「顯示SQL語法支援清單」會開啟可拖曳的視窗，對照 MySQL 與本工具支援的語法。滑鼠移到「查看」會顯示說明與可複製的範例。</p>
-<p>區塊以分號分隔。滑鼠移到某個區塊時，右側會出現 ▶，按下即可只執行該區塊。用滑鼠圈選一段文字後，旁邊會出現「執行選取」，可只執行圈選的內容。</p>
+<p>區塊以分號分隔；程序、函式與觸發程序的 <code>BEGIN … END</code> 算同一個區塊，也認得 <code>DELIMITER</code>。滑鼠移到某個區塊時，右側會出現 ▶，按下即可只執行該區塊。用滑鼠圈選一段文字後，旁邊會出現「執行選取」，可只執行圈選的內容。</p>
 <p>這些功能在「SQL」分頁也能使用。</p>
 
 <h2 id="edit">編輯資料</h2>
@@ -102,12 +102,12 @@ addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時
 <li><strong>複製</strong>：以現有的列為範本新增，自動編號的主鍵會留空。</li>
 <li><strong>批次刪除</strong>：勾選多列後按「已選取項目」旁的刪除。</li>
 </ul>
-<p>二進位值（Blob、ArrayBuffer）只顯示大小，不能在介面上編輯。</p>
+<p>二進位值（Blob、ArrayBuffer）只顯示大小；<code>BLOB</code> 欄位可在新增或編輯表單選擇檔案。產生欄位由引擎計算，不能編輯。檢視表只能瀏覽、搜尋與匯出。</p>
 
 <h2 id="io">匯出與匯入</h2>
 <div class="w"><table><thead><tr><th>格式</th><th>匯出</th><th>匯入</th><th>說明</th></tr></thead><tbody>
-<tr><td>SQL</td><td>資料庫、資料表</td><td>可</td><td>包含建表語法與資料。匯入時若資料表已存在會失敗，請先刪除或改名。含外來鍵時，檔案會在匯入期間停用外來鍵檢查。</td></tr>
-<tr><td>JSON</td><td>資料庫、資料表</td><td>可</td><td>資料表為物件陣列；資料庫為 <code>{"表名": [...]}</code>。匯入前資料表必須已存在。匯入整個資料庫時不檢查外來鍵。</td></tr>
+<tr><td>SQL</td><td>資料庫、資料表</td><td>可</td><td>包含建表語法與資料，匯出資料庫時可一併包含檢視表、程序、函式與觸發程序；二進位值以十六進位表示。匯入時若資料表已存在會失敗，請先刪除或改名。含外來鍵時，檔案會在匯入期間停用外來鍵檢查。</td></tr>
+<tr><td>JSON</td><td>資料庫、資料表</td><td>可</td><td>資料表為物件陣列；資料庫為 <code>{"表名": [...]}</code>。匯入前資料表必須已存在。匯入整個資料庫時不檢查外來鍵。二進位值會變成 NULL。</td></tr>
 <tr><td>CSV</td><td>資料表</td><td>不可</td><td>UTF-8 含 BOM，可直接用 Excel 開啟。</td></tr>
 </tbody></table></div>
 <p>二進位值無法匯出，會改為 NULL 並提示。無結構描述的表匯出成 SQL 時會附上推斷出的欄位型別，匯入後就成為有欄位定義的表，日期物件會變成字串。</p>
@@ -214,12 +214,16 @@ await conn.end();</pre>
 <p>依序執行以分號隔開的多個敘述，每個敘述一個結果：</p>
 <pre>{ sql, type, ms, fields, rows, matrix }   // 查詢類
 { sql, type, ms, result }                 // 其他</pre>
+<p><code>CALL</code> 執行的程序若有查詢，每個查詢各有一個結果。</p>
 <p><code>matrix</code> 是二維陣列。JOIN 結果有同名欄位時，<code>rows</code> 物件只會留下最後一個，<code>matrix</code> 則完整保留。</p>
 <h3><code>conn.describe(table)</code> → <code>Promise&lt;object&gt;</code></h3>
-<p>回傳 <code>{ name, managed, keyPath, auto, columns, indexes, foreignKeys, checks }</code>。<code>managed</code> 為 <code>false</code> 表示無結構描述。</p>
+<p>回傳 <code>{ name, managed, keyPath, auto, columns, indexes, fulltext, foreignKeys, checks, comment, triggers }</code>；檢視表另有 <code>view</code>（查詢內容）。<code>managed</code> 為 <code>false</code> 表示無結構描述。</p>
 <h3><code>conn.database</code></h3><p>目前的資料庫名稱，沒有選擇時為 <code>null</code>。請用 <code>USE</code> 切換，不要直接指定。</p>
+<h3><code>conn.inTransaction</code></h3><p>是否有尚未提交的交易。</p>
+<h3><code>conn.programs()</code> → <code>Promise&lt;object[]&gt;</code></h3>
+<p>目前資料庫的檢視表、程序、函式與觸發程序：<code>[{ kind, name, on, sql }]</code>，依重新建立時需要的順序排列。</p>
 <h3><code>conn.end()</code> → <code>Promise&lt;void&gt;</code></h3>
-<p>等待執行中的敘述完成後關閉。同一個連線上的敘述會排隊依序執行，可以安全地同時呼叫。</p>
+<p>等待執行中的敘述完成後關閉，並復原未提交的交易、釋放鎖定、刪除暫存表。同一個連線上的敘述會排隊依序執行，可以安全地同時呼叫。</p>
 
 <h2 id="params">參數綁定</h2>
 <p>值一律以 <code>?</code> 帶入，不要自行拼接字串。</p>
@@ -260,9 +264,12 @@ await conn.end();</pre>
 <tr><td><code>ER_NO_REFERENCED_ROW_2</code></td><td>外來鍵找不到對應的父列</td></tr>
 <tr><td><code>ER_ROW_IS_REFERENCED_2</code></td><td>要刪除或更新的列仍被其他表參照</td></tr>
 <tr><td><code>ER_CHECK_CONSTRAINT_VIOLATED</code></td><td>違反 CHECK 條件</td></tr>
-<tr><td><code>ER_WARN_DATA_OUT_OF_RANGE</code></td><td>UNSIGNED 欄位寫入負數</td></tr>
+<tr><td><code>ER_WARN_DATA_OUT_OF_RANGE</code></td><td>數值超出型別的範圍</td></tr>
 <tr><td><code>ER_NOT_SUPPORTED_YET</code></td><td>不支援的功能，訊息會說明替代做法</td></tr>
-<tr><td><code>ER_LOCK_WAIT_TIMEOUT</code></td><td>資料庫被其他分頁占用</td></tr>
+<tr><td><code>ER_LOCK_WAIT_TIMEOUT</code></td><td>資料庫或資料表被其他連線、分頁占用，等待超過 10 秒</td></tr>
+<tr><td><code>ER_SIGNAL_EXCEPTION</code></td><td>程序或觸發程序以 <code>SIGNAL</code> 拋出的錯誤</td></tr>
+<tr><td><code>ER_SP_DOES_NOT_EXIST</code></td><td>函式、程序或 SAVEPOINT 不存在</td></tr>
+<tr><td><code>ER_NON_UPDATABLE_TABLE</code></td><td>嘗試修改檢視表</td></tr>
 <tr><td><code>ER_DISK_FULL</code></td><td>超出瀏覽器的儲存空間上限</td></tr>
 </tbody></table></div>
 
@@ -272,34 +279,40 @@ await conn.end();</pre>
 FROM 表 [AS 別名]
   [INNER | LEFT | RIGHT | CROSS] JOIN 表 {ON 條件 | USING (欄位, ...)}
   NATURAL [LEFT | RIGHT] JOIN 表
-WHERE ... GROUP BY ... HAVING ... WINDOW ...
+WHERE ... GROUP BY ... [WITH ROLLUP] HAVING ... WINDOW ...
 [{UNION | INTERSECT | EXCEPT} [ALL] SELECT ...]
 ORDER BY ... [ASC | DESC]
 LIMIT n [OFFSET m]</pre>
 <pre data-sql>SELECT name, age FROM users WHERE age BETWEEN 18 AND 60 ORDER BY age DESC LIMIT 10;
 SELECT age, COUNT(*) AS n FROM users GROUP BY age HAVING n &gt;= 1;
 SELECT name FROM users WHERE age = (SELECT MAX(age) FROM users);
-EXPLAIN SELECT * FROM users WHERE age &gt; 20;</pre>
-<p><code>FROM</code> 可以放子查詢（必須取別名），子查詢也可以參照外層的欄位：</p>
+EXPLAIN SELECT * FROM users WHERE age &gt; 20;
+EXPLAIN ANALYZE SELECT * FROM users WHERE age &gt; 20;</pre>
+<p><code>FROM</code> 可以放子查詢（必須取別名），子查詢也可以參照外層的欄位。加上 <code>LATERAL</code> 時，還能參照前面的資料表：</p>
 <pre data-sql>SELECT t.age, t.n FROM (SELECT age, COUNT(*) AS n FROM users GROUP BY age) t WHERE t.n &gt;= 1;
 SELECT name FROM users u WHERE NOT EXISTS (SELECT 1 FROM users x WHERE x.age &gt; u.age);
-SELECT name FROM users WHERE age &lt; 30 UNION SELECT name FROM users WHERE age &gt; 60 ORDER BY name;</pre>
+SELECT name FROM users WHERE age &lt; 30 UNION SELECT name FROM users WHERE age &gt; 60 ORDER BY name;
+SELECT u.name, t.name AS older FROM users u JOIN LATERAL (SELECT name FROM users x WHERE x.age &gt; u.age ORDER BY x.age LIMIT 1) t ON TRUE;
+SELECT * FROM JSON_TABLE('[{"a": 1}, {"a": 2}]', '$[*]' COLUMNS (a INT PATH '$.a')) AS j;
+SELECT name FROM users WHERE age &gt;= ALL (SELECT age FROM users WHERE age IS NOT NULL);
+SELECT age, COUNT(*) AS n FROM users GROUP BY age WITH ROLLUP;</pre>
 <h3>WITH 與視窗函式</h3>
 <pre data-sql>WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i &lt; 5) SELECT i FROM n;
 SELECT name, age, RANK() OVER (ORDER BY age DESC) AS r, SUM(age) OVER (ORDER BY id) AS running FROM users;</pre>
 <ul>
 <li>遞迴 CTE 最多 1000 層，超過會拋出 <code>ER_CTE_MAX_RECURSION_DEPTH</code>。</li>
 <li>視窗函式只能用在 SELECT 清單與 ORDER BY。要以結果篩選，請放進 FROM 子查詢。</li>
-<li>視窗範圍支援 <code>ROWS</code>；<code>RANGE</code> 只能用 <code>UNBOUNDED</code> 與 <code>CURRENT ROW</code>。</li>
+<li>視窗範圍支援 <code>ROWS</code> 與 <code>RANGE</code>，例如 <code>RANGE BETWEEN INTERVAL 7 DAY PRECEDING AND CURRENT ROW</code>。</li>
 </ul>
 <h3>寫入</h3>
 <pre data-sql>INSERT INTO users (id, name) VALUES (100, 'Zoe'), (101, 'Yan');
 INSERT IGNORE INTO users (id, name) VALUES (100, 'Zoe');
 INSERT INTO users (id, name) VALUES (100, 'Zoe') ON DUPLICATE KEY UPDATE name = VALUES(name);
+INSERT INTO users (id, name) VALUES (100, 'Zoe') AS new ON DUPLICATE KEY UPDATE name = new.name;
 REPLACE INTO users (id, name) VALUES (101, 'Yan2');
 UPDATE users SET age = 20 WHERE id = 100;
 DELETE FROM users WHERE id &gt;= 100 ORDER BY id LIMIT 5;</pre>
-<p>另支援 <code>INSERT ... SELECT</code> 與 <code>TRUNCATE TABLE</code>。</p>
+<p>另支援 <code>INSERT ... SELECT</code>、<code>TRUNCATE TABLE</code>，以及 <code>UPDATE a JOIN b ... SET</code>、<code>DELETE a FROM a JOIN b</code>。</p>
 <h3>結構</h3>
 <pre data-sql>CREATE TABLE posts (
   id INT AUTO_INCREMENT,
@@ -323,7 +336,8 @@ DESCRIBE articles;
 SHOW INDEX FROM articles;
 SHOW CREATE TABLE articles;
 DROP TABLE IF EXISTS articles;</pre>
-<p><code>MODIFY</code> 與 <code>CHANGE</code> 會取代整個欄位定義，並轉換既有資料；任何一筆無法轉換就整個取消。主鍵欄位要保留 <code>AUTO_INCREMENT</code> 必須重寫一次。修改主鍵欄位會重建整張表，資料量大時較慢。</p>
+<p><code>MODIFY</code> 與 <code>CHANGE</code> 會取代整個欄位定義，並轉換既有資料；任何一筆無法轉換就整個取消。主鍵欄位要保留 <code>AUTO_INCREMENT</code> 必須重寫一次。修改、新增或移除主鍵會重建整張表，資料量大時較慢。</p>
+<p>另支援產生欄位 <code>AS (運算式)</code>、運算式索引 <code>INDEX ((LOWER(name)))</code>、<code>FULLTEXT</code>、<code>CREATE TABLE ... LIKE</code>、<code>CREATE TABLE ... AS SELECT</code>、<code>CREATE TEMPORARY TABLE</code> 與 <code>RENAME TABLE</code>。</p>
 <h3 id="fk">外來鍵與 CHECK</h3>
 <pre data-sql>CREATE TABLE teams (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(50) NOT NULL);
 CREATE TABLE members (
@@ -345,25 +359,65 @@ DROP TABLE members, teams;</pre>
 </ul>
 <p>資料庫層級：<code>CREATE DATABASE</code>、<code>DROP DATABASE</code>、<code>USE</code>、<code>SHOW DATABASES</code>。</p>
 
+<h3 id="prog">交易、檢視表與程式</h3>
+<pre data-sql>CREATE TABLE accounts (id INT PRIMARY KEY, balance INT NOT NULL, fee DECIMAL(10,2) AS (balance * 0.01));
+CREATE TABLE audit (id INT PRIMARY KEY AUTO_INCREMENT, note VARCHAR(100));
+INSERT INTO accounts (id, balance) VALUES (1, 500), (2, 100);
+
+BEGIN;
+UPDATE accounts SET balance = balance - 50 WHERE id = 1;
+UPDATE accounts SET balance = balance + 50 WHERE id = 2;
+COMMIT;
+
+CREATE VIEW rich AS SELECT * FROM accounts WHERE balance &gt; 200;
+CREATE TRIGGER log_change AFTER UPDATE ON accounts
+FOR EACH ROW INSERT INTO audit (note) VALUES (CONCAT(OLD.balance, ' -&gt; ', NEW.balance));
+
+CREATE PROCEDURE transfer(IN a INT, IN b INT, IN amount INT)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+  START TRANSACTION;
+  UPDATE accounts SET balance = balance - amount WHERE id = a;
+  UPDATE accounts SET balance = balance + amount WHERE id = b;
+  COMMIT;
+END;
+CALL transfer(1, 2, 20);
+
+SET @id = 1;
+SELECT * FROM rich WHERE id = @id;
+SELECT note FROM audit;
+DROP VIEW rich;
+DROP PROCEDURE transfer;
+DROP TABLE accounts, audit;</pre>
+<ul>
+<li><strong>交易</strong>：<code>ROLLBACK</code> 會復原全部變更，也支援 <code>SAVEPOINT</code> 與 <code>SET autocommit = 0</code>。交易期間會鎖定寫入過的整張資料表，其他連線與分頁最多等待 10 秒。變更結構的敘述會隱含提交。</li>
+<li><strong>交易的限制</strong>：其他連線讀得到尚未提交的內容；交易進行中關閉分頁或當機時，已執行的變更會留下。需要絕對不可分割的寫入，請合併成一個敘述。</li>
+<li><strong>檢視表</strong>：只能讀取。</li>
+<li><strong>觸發程序</strong>：只在透過 <code>idb-sql</code> 寫入時執行，與原本的敘述在同一個交易內，失敗會一起復原。不能使用其他資料庫的資料表。</li>
+<li><strong>程序與函式</strong>：程序可使用 <code>IF</code>、<code>CASE</code>、<code>LOOP</code>、<code>WHILE</code>、<code>REPEAT</code>、游標與 <code>HANDLER</code>。函式只能使用運算式與流程控制，不能讀寫資料表。</li>
+</ul>
+
 <h2 id="types">欄位型別</h2>
 <div class="w"><table><thead><tr><th>型別</th><th>實際儲存</th><th>備註</th></tr></thead><tbody>
-<tr><td>TINYINT、INT、BIGINT、BOOLEAN 等</td><td>number</td><td>小數會四捨五入。除了 <code>UNSIGNED</code> 不可為負數，不檢查各型別的範圍；超過 2<sup>53</sup> 會失去精度，請改用 VARCHAR。</td></tr>
-<tr><td>DECIMAL、FLOAT、DOUBLE</td><td>number</td><td>DECIMAL 依小數位數四捨五入，但運算仍是浮點數。</td></tr>
-<tr><td>CHAR、VARCHAR、TEXT、ENUM</td><td>string</td><td>檢查 CHAR、VARCHAR 長度與 ENUM 選項。</td></tr>
+<tr><td>TINYINT、INT、BIGINT、BOOLEAN 等</td><td>number</td><td>小數會四捨五入，並檢查各型別的範圍。BIGINT 只能到 ±(2<sup>53</sup> − 1)，超過時拒絕寫入，請改用 VARCHAR。</td></tr>
+<tr><td>DECIMAL、FLOAT、DOUBLE</td><td>number</td><td>DECIMAL 檢查總位數並依小數位數四捨五入。加減乘會修正浮點誤差，但有效位數約 15 位。</td></tr>
+<tr><td>CHAR、VARCHAR、TEXT、ENUM、SET</td><td>string</td><td>檢查 CHAR、VARCHAR 長度與 ENUM、SET 的選項。</td></tr>
 <tr><td>DATE、DATETIME、TIMESTAMP、TIME</td><td>string</td><td>格式如 <code>2026-12-22 10:30:00</code>，採本地時區。</td></tr>
-<tr><td>JSON</td><td>物件、陣列等</td><td>寫入時可給 JSON 字串或物件，讀出為物件。不能建立索引。</td></tr>
-<tr><td>BLOB</td><td>原樣</td><td>以參數傳入 Blob 或 ArrayBuffer。不能建立索引。</td></tr>
+<tr><td>JSON</td><td>物件、陣列等</td><td>寫入時可給 JSON 字串或物件，讀出為物件。不能直接建立索引，但可以對 <code>((meta-&gt;&gt;'$.key'))</code> 這類運算式建立。</td></tr>
+<tr><td>BLOB</td><td>原樣</td><td>以參數傳入 Blob 或 ArrayBuffer，或使用十六進位常數 <code>x'4142'</code>。不能建立索引。</td></tr>
+<tr><td>POINT</td><td>string</td><td>座標點，例如 <code>POINT(121.5, 25.0)</code>。沒有其他形狀，也沒有 SPATIAL 索引。</td></tr>
 </tbody></table></div>
 
 <h2 id="fns">運算子與函式</h2>
 <div class="w"><table><tbody>
-<tr><th>運算子</th><td><code>= != &lt;&gt; &lt; &lt;= &gt; &gt;= &lt;=&gt; + - * / % DIV MOD AND OR XOR NOT IN LIKE REGEXP BETWEEN IS NULL CASE EXISTS -&gt; -&gt;&gt;</code></td></tr>
-<tr><th>彙總</th><td><code>COUNT SUM AVG MIN MAX GROUP_CONCAT</code>，可加 <code>DISTINCT</code></td></tr>
+<tr><th>運算子</th><td><code>= != &lt;&gt; &lt; &lt;= &gt; &gt;= &lt;=&gt; + - * / % DIV MOD AND OR XOR NOT IN LIKE REGEXP BETWEEN IS NULL CASE EXISTS -&gt; -&gt;&gt; ANY ALL MEMBER OF SOUNDS LIKE &amp; | ^ ~ &lt;&lt; &gt;&gt;</code></td></tr>
+<tr><th>彙總</th><td><code>COUNT SUM AVG MIN MAX GROUP_CONCAT STDDEV STDDEV_SAMP VARIANCE VAR_SAMP BIT_AND BIT_OR BIT_XOR JSON_ARRAYAGG JSON_OBJECTAGG</code>，可加 <code>DISTINCT</code></td></tr>
 <tr><th>視窗</th><td><code>ROW_NUMBER RANK DENSE_RANK PERCENT_RANK CUME_DIST NTILE LAG LEAD FIRST_VALUE LAST_VALUE NTH_VALUE</code>，以及 <code>GROUP_CONCAT</code> 以外的彙總函式</td></tr>
-<tr><th>字串</th><td><code>CONCAT CONCAT_WS LOWER UPPER LENGTH CHAR_LENGTH SUBSTRING LEFT RIGHT TRIM LTRIM RTRIM REPLACE REVERSE REPEAT INSTR LOCATE LPAD RPAD</code></td></tr>
-<tr><th>數值</th><td><code>ABS SIGN ROUND FLOOR CEIL TRUNCATE MOD POW SQRT RAND GREATEST LEAST</code></td></tr>
-<tr><th>日期</th><td><code>NOW CURDATE CURTIME DATE TIME YEAR MONTH DAY DAYOFWEEK HOUR MINUTE SECOND DATEDIFF DATE_ADD DATE_SUB DATE_FORMAT UNIX_TIMESTAMP FROM_UNIXTIME</code>，以及 <code>日期 + INTERVAL 1 DAY</code></td></tr>
-<tr><th>條件、JSON、其他</th><td><code>IF IFNULL NULLIF COALESCE ISNULL CAST CONVERT JSON_EXTRACT JSON_UNQUOTE JSON_LENGTH UUID DATABASE VERSION</code></td></tr>
+<tr><th>字串</th><td><code>CONCAT CONCAT_WS LOWER UPPER LENGTH CHAR_LENGTH SUBSTRING SUBSTRING_INDEX LEFT RIGHT TRIM LTRIM RTRIM REPLACE INSERT REVERSE REPEAT SPACE INSTR LOCATE POSITION FIND_IN_SET FIELD ELT LPAD RPAD FORMAT QUOTE STRCMP ASCII CHAR HEX UNHEX BIN CONV TO_BASE64 FROM_BASE64 MD5 SHA1 SHA2 CRC32 SOUNDEX REGEXP_LIKE REGEXP_REPLACE REGEXP_SUBSTR REGEXP_INSTR</code></td></tr>
+<tr><th>數值</th><td><code>ABS SIGN ROUND FLOOR CEIL TRUNCATE MOD POW SQRT EXP LN LOG LOG2 LOG10 PI SIN COS TAN COT ASIN ACOS ATAN ATAN2 RADIANS DEGREES RAND GREATEST LEAST BIT_COUNT</code></td></tr>
+<tr><th>日期</th><td><code>NOW CURDATE CURTIME UTC_TIMESTAMP DATE TIME TIMESTAMP YEAR QUARTER MONTH WEEK YEARWEEK DAY DAYOFWEEK WEEKDAY DAYOFYEAR DAYNAME MONTHNAME HOUR MINUTE SECOND EXTRACT DATEDIFF TIMEDIFF TIMESTAMPDIFF TIMESTAMPADD DATE_ADD DATE_SUB ADDTIME SUBTIME DATE_FORMAT TIME_FORMAT STR_TO_DATE LAST_DAY MAKEDATE MAKETIME TO_DAYS FROM_DAYS SEC_TO_TIME TIME_TO_SEC UNIX_TIMESTAMP FROM_UNIXTIME</code>，以及 <code>日期 + INTERVAL 1 DAY</code></td></tr>
+<tr><th>條件、其他</th><td><code>IF IFNULL NULLIF COALESCE ISNULL CAST CONVERT UUID DATABASE VERSION USER LAST_INSERT_ID ROW_COUNT CONNECTION_ID POINT ST_X ST_Y ST_ASTEXT ST_GEOMFROMTEXT ST_DISTANCE ST_DISTANCE_SPHERE</code></td></tr>
+<tr><th>JSON</th><td><code>JSON_EXTRACT JSON_VALUE JSON_UNQUOTE JSON_QUOTE JSON_LENGTH JSON_DEPTH JSON_KEYS JSON_TYPE JSON_VALID JSON_OBJECT JSON_ARRAY JSON_SET JSON_INSERT JSON_REPLACE JSON_REMOVE JSON_ARRAY_APPEND JSON_MERGE_PATCH JSON_MERGE_PRESERVE JSON_CONTAINS JSON_CONTAINS_PATH JSON_OVERLAPS JSON_SEARCH JSON_PRETTY JSON_TABLE</code></td></tr>
 </tbody></table></div>
 
 <h2 id="virtual"><code>_key</code> 與 <code>_value</code></h2>
@@ -378,7 +432,7 @@ INSERT INTO keyvaluepairs (_key, _value) VALUES ('lang', 'zh-TW');</pre>
 <ul>
 <li>WHERE 裡以 AND 連接的 <code>=</code>、<code>IN</code>、<code>BETWEEN</code>、<code>&lt;</code>、<code>&gt;</code> 等條件，會自動選用主鍵或索引。每張表一次只用一個索引，其餘條件逐列過濾。</li>
 <li>相關子查詢若含有 <code>內層欄位 = 外層欄位</code> 的條件，會以雜湊查找；否則外層每一列都要掃描內層一次。</li>
-<li>含 OR、LIKE，或對欄位套用函式的條件會掃描整張表。</li>
+<li>含 OR、LIKE，或對欄位套用函式的條件會掃描整張表；函式可用運算式索引加速。<code>MATCH ... AGAINST</code> 一律掃描整張表。</li>
 <li>JOIN 的等值條件使用 hash join，不需要索引。</li>
 <li>除了單表的 <code>LIMIT</code>（依主鍵排序）與 <code>COUNT(*)</code>，查詢會把符合的列載入記憶體。非常大的表請加上能用到索引的條件。</li>
 <li>大量新增請合併成一個 INSERT，或使用物件陣列；逐筆執行會慢很多。</li>
@@ -387,12 +441,12 @@ INSERT INTO keyvaluepairs (_key, _value) VALUES ('lang', 'zh-TW');</pre>
 
 <h2 id="diff">與 MySQL 的差異</h2>
 <div class="w"><table><thead><tr><th>項目</th><th>本工具的行為</th></tr></thead><tbody>
-<tr><td>交易</td><td>每個敘述是一個不可分割的交易，失敗會全部復原。不支援 <code>BEGIN</code>／<code>COMMIT</code>，因為 IndexedDB 的交易閒置時會自動提交。</td></tr>
-<tr><td>字串比較</td><td><code>=</code> 與排序區分大小寫；<code>LIKE</code>、<code>REGEXP</code> 不區分，加上 <code>BINARY</code> 則區分，例如 <code>name LIKE BINARY 'A%'</code>。</td></tr>
+<tr><td>交易</td><td>每個敘述不可分割，失敗會全部復原。<code>BEGIN</code>／<code>COMMIT</code> 以復原紀錄與資料表鎖定實作，<a href="#prog">隔離與當機復原不如 MySQL</a>。</td></tr>
+<tr><td>字串比較</td><td><code>=</code> 與排序區分大小寫；<code>LIKE</code>、<code>REGEXP</code> 不區分，加上 <code>BINARY</code> 則區分，例如 <code>name LIKE BINARY 'A%'</code>。執行 <code>SET NAMES utf8mb4 COLLATE utf8mb4_general_ci</code>，或為欄位設定 <code>COLLATE</code>，<code>=</code> 就不區分。</td></tr>
 <tr><td>字串與數字</td><td><code>'5' = 5</code> 成立，但 <code>'abc' = 0</code> 不成立（MySQL 會成立）。</td></tr>
-<tr><td>子查詢</td><td>可用於 <code>IN</code>、<code>EXISTS</code>、單一值與 FROM。FROM 裡的子查詢不能參照外層欄位；不支援 <code>ANY</code>／<code>ALL</code>。</td></tr>
-<tr><td>主鍵</td><td>建表後可用 <code>MODIFY</code>／<code>CHANGE</code> 改主鍵欄位的名稱、型別與 AUTO_INCREMENT，但不能新增、移除主鍵或改用其他欄位。</td></tr>
-<tr><td>不支援</td><td>檢視表、觸發程序、預存程序、使用者權限、跨資料庫查詢、多表 UPDATE／DELETE</td></tr>
+<tr><td>跨資料庫</td><td>可用 <code>資料庫.資料表</code> 查詢，也能寫入單一資料表；多表 UPDATE／DELETE 與觸發程序只能使用同一個資料庫。</td></tr>
+<tr><td>只接受、不生效</td><td><code>ENGINE</code>、<code>CHARSET</code>、<code>PARTITION BY</code>、索引的排序方向、<code>SQL_MODE</code>、<code>TIME_ZONE</code></td></tr>
+<tr><td>不支援</td><td>使用者與權限、<code>EVENT</code>、<code>LOAD DATA</code>、<code>INTO OUTFILE</code>、<code>SPATIAL</code> 索引、<code>UPDATE IGNORE</code>、透過檢視表修改資料</td></tr>
 </tbody></table></div>
 </main>
 </body>

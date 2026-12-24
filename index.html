@@ -385,6 +385,18 @@ const EN = {
   '關鍵字': 'keyword',
   '函式': 'function',
   '別名': 'alias',
+  '交易沒有以 COMMIT 結束，已自動復原。BEGIN 與 COMMIT 要在同一次執行裡。': 'The transaction did not end with COMMIT, so it was rolled back. Run BEGIN and COMMIT together.',
+  '檢視表': 'View',
+  '預存程序': 'Procedure',
+  '觸發程序': 'Trigger',
+  '檢視表與程式': 'Views and stored programs',
+  '種類': 'Kind',
+  '確定要刪除 {0}？': 'Delete {0}?',
+  '檢視表只能讀取，要修改資料請開啟原本的資料表。': 'Views are read-only. To change data, open the underlying table.',
+  '檢視表定義': 'View definition',
+  '刪除檢視表': 'Delete view',
+  '刪除檢視表 {0} (DROP)': 'Delete view {0} (DROP)',
+  ' 檢視表、程序、函式與觸發程序（只適用 SQL 格式）': ' Views, procedures, functions, and triggers (SQL format only)',
 };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('idbviewer.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('idbviewer.' + k, JSON.stringify(v)); } catch { /* 無法儲存就算了 */ } } };
 const lang = store.get('lang', 'en');
@@ -425,11 +437,21 @@ const TABS = {
 };
 const all = async (sql, p) => (await conn.query(sql, p))[0];
 const dbs = async () => (await all('SHOW DATABASES')).map(r => r.Database).filter(d => d !== PGDB && d !== TMPDB);
-const tables = async () => (await conn.run('SHOW TABLES'))[0].matrix.map(r => r[0]);
+const rels = async (c = conn) => (await c.run('SHOW FULL TABLES'))[0].matrix.map(([name, kind]) => ({ name, view: kind === 'VIEW' })); // 資料表與檢視表
+const tables = async () => (await rels()).filter(r => !r.view).map(r => r.name);
+/** SQL 執行後還原連線狀態：介面的其他操作共用這條連線，不能停在交易或鎖定中。回傳要顯示的訊息 */
+async function settle(c) {
+  const open = c.inTransaction;
+  if (open) await c.query('ROLLBACK');
+  await c.run('SET autocommit = 1; UNLOCK TABLES');
+  return open && say($t`交易沒有以 COMMIT 結束，已自動復原。BEGIN 與 COMMIT 要在同一次執行裡。`, 'info');
+}
 
 async function render() {
   const me = ++seq, s = state();
-  const level = s.db ? (s.table ? 'table' : 'db') : 'server', list = TABS[level];
+  const level = s.db ? (s.table ? 'table' : 'db') : 'server'; let list = TABS[level];
+  if (s.table) { const v = await IDBSQL.createConnection().then(async c => { try { await c.query('USE ' + Q(s.db)); return (await rels(c)).some(r => r.view && r.name === s.table); } finally { await c.end(); } }).catch(() => false); if (v) list = list.filter(t => t[0] !== 'insert' && t[0] !== 'import'); }
+  if (me !== seq) return;
   const tab = list.some(t => t[0] === s.tab) ? s.tab : list[0][0];
   $('#crumb').replaceChildren($t`伺服器：`, A(location.protocol === 'file:' ? $t`本機檔案 (file://)` : location.host, {}), ...(s.db ? [$t` » 資料庫：`, A(s.db, { db: s.db })] : []), ...(s.table ? [$t` » 資料表：`, A(s.table, { db: s.db, table: s.table })] : []));
   $('#tabs').replaceChildren(...list.map(([k, n]) => { const a = A(n, { db: s.db, table: s.table, tab: k }, k === tab ? 'on' : ''); if (k === tab) a.setAttribute('aria-current', 'page'); return a; }));
@@ -461,8 +483,8 @@ async function tree() {
     if (isOpen) {
       const sub = h('ul', {}, h('li', {}, h('div', {}, A($t`＋ 新增資料表`, { db: d, tab: 'structure', create: 1 }))));
       try {
-        for (const t of d === conn.database ? await tables() : await peek(d)) if (t.toLowerCase().includes(f))
-          sub.append(h('li', {}, h('div', { className: s.db === d && s.table === t ? 'on' : '' }, A(t, { db: d, table: t }))));
+        for (const { name: t, view } of d === conn.database ? await rels() : await peek(d)) if (t.toLowerCase().includes(f))
+          sub.append(h('li', {}, h('div', { className: s.db === d && s.table === t ? 'on' : '' }, A(t, { db: d, table: t }), view && h('span', { className: 'tag' }, $t`檢視表`))));
       } catch (e) { sub.append(h('li', { className: 'mut' }, errText(e))); }
       li.append(sub);
     }
@@ -472,7 +494,7 @@ async function tree() {
 }
 async function peek(d) { // 用另一條連線看，避免影響目前選取的資料庫
   const c = await IDBSQL.createConnection(d);
-  try { return (await c.run('SHOW TABLES'))[0].matrix.map(r => r[0]); } finally { await c.end(); }
+  try { return await rels(c); } finally { await c.end(); }
 }
 
 /* ── 儲存格 ── */
@@ -517,7 +539,10 @@ const words = s => s.trim().split(/\s+/);
 const KW = new Set(words(`ADD AFTER ALL ALTER AND AS ASC AUTO_INCREMENT BETWEEN BINARY BY CASCADE CASE CHANGE CHECK COLUMN COLUMNS CONSTRAINT CREATE CROSS CURRENT CURRENT_DATE CURRENT_TIMESTAMP DATABASE DATABASES DEFAULT DELETE
   DESC DESCRIBE DISTINCT DIV DROP DUPLICATE ELSE END ENFORCED EXCEPT EXISTS EXPLAIN FALSE FIRST FOLLOWING FOREIGN FOREIGN_KEY_CHECKS FROM GROUP HAVING IF IGNORE IN INDEX INNER INSERT INTERSECT INTERVAL INTO IS JOIN KEY LEFT LIKE LIMIT
   MOD MODIFY NATURAL NO NOT NULL OFFSET ON OR ORDER OUTER OVER PARTITION PRECEDING PRIMARY RANGE RECURSIVE REFERENCES REGEXP RENAME REPLACE RESTRICT RIGHT RLIKE ROW ROWS SELECT SEPARATOR SET SHOW TABLE TABLES THEN TO TRUE TRUNCATE
-  UNBOUNDED UNION UNIQUE UNSIGNED UPDATE USE USING VALUES WHEN WHERE WINDOW WITH XOR`));
+  UNBOUNDED UNION UNIQUE UNSIGNED UPDATE USE USING VALUES WHEN WHERE WINDOW WITH XOR
+  ANALYZE BEFORE CALL COLLATE CONTINUE CURSOR DECLARE DUAL EACH ELSEIF EXIT FETCH FOR FORCE FULLTEXT GENERATED INOUT ITERATE LATERAL LEAVE LOCK LOOP MATCH OUT PROCEDURE READ RELEASE REPEAT RETURN SIGNAL SQLSTATE STORED STRAIGHT_JOIN TRIGGER UNLOCK VIRTUAL WHILE WRITE`));
+// 會上色與提示，但不是保留字：仍可當作欄位名稱或別名
+const SOFT = new Set(words('AGAINST ALWAYS ANY AUTOCOMMIT BEGIN CALLED CLOSE COLLATION COMMENT COMMIT DEALLOCATE DELIMITER DETERMINISTIC DO END EXECUTE FUNCTION HANDLER MODE NEW OLD OPEN ORDINALITY PREPARE RETURNS ROLLBACK ROLLUP SAVEPOINT SHARE SOME START TEMPORARY TRANSACTION UNTIL VIEW WARNINGS'));
 const FNS = new Set(IDBSQL.functions), TYP = new Set(IDBSQL.types);
 const LEX = /(\/\*[\s\S]*?(?:\*\/|$)|#[^\n]*|--(?=\s|$)[^\n]*)|('(?:[^'\\]|\\[\s\S]|'')*(?:'|$)|"(?:[^"\\]|\\[\s\S]|"")*(?:"|$))|(`(?:[^`]|``)*(?:`|$))|(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|\.\d+)|([A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*)|(\s+)|([\s\S])/g;
 /** 寬鬆的詞法分析，可處理未完成的 SQL。k：x 註解、s 字串、q 反引號、m 數字、w 單字、_ 空白、o 符號 */
@@ -528,17 +553,17 @@ function paint(src) { // 回傳 HTML，內容一律經過跳脫
   const ts = lex(src);
   return ts.map((t, i) => {
     let c = { x: 'x', s: 's', m: 'm' }[t.k];
-    if (t.k === 'w' && ts[i - 1]?.v !== '.') { const u = t.v.toUpperCase(); c = FNS.has(u) && ts[i + 1]?.v === '(' ? 'f' : KW.has(u) || TYP.has(u) ? 'k' : ''; }
+    if (t.k === 'w' && ts[i - 1]?.v !== '.') { const u = t.v.toUpperCase(); c = FNS.has(u) && ts[i + 1]?.v === '(' ? 'f' : KW.has(u) || SOFT.has(u) || TYP.has(u) ? 'k' : ''; }
     return c ? `<span class="${c}">${esc(t.v)}</span>` : esc(t.v);
   }).join('');
 }
 const code = sql => h('pre', { innerHTML: paint(sql) });
 
 /* ── 程式碼提示 ── */
-const PHRASES = [...KW, 'GROUP BY', 'ORDER BY', 'PARTITION BY', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'UNION ALL', 'IS NULL', 'IS NOT NULL', 'NOT NULL', 'PRIMARY KEY', 'FOREIGN KEY', 'ON DELETE', 'ON UPDATE', 'ON DUPLICATE KEY UPDATE', 'WITH RECURSIVE'];
+const PHRASES = [...KW, ...SOFT, 'WITH ROLLUP', 'FOR EACH ROW', 'GENERATED ALWAYS AS', 'COLLATE utf8mb4_general_ci', 'IN BOOLEAN MODE', 'FOR UPDATE', 'GROUP BY', 'ORDER BY', 'PARTITION BY', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'UNION ALL', 'IS NULL', 'IS NOT NULL', 'NOT NULL', 'PRIMARY KEY', 'FOREIGN KEY', 'ON DELETE', 'ON UPDATE', 'ON DUPLICATE KEY UPDATE', 'WITH RECURSIVE'];
 // 表名或條件之後可以接的子句，依常用程度排列
 const CLAUSES = ['WHERE', 'JOIN', 'LEFT JOIN', 'INNER JOIN', 'RIGHT JOIN', 'CROSS JOIN', 'NATURAL JOIN', 'ON', 'USING', 'GROUP BY', 'ORDER BY', 'HAVING', 'LIMIT', 'OFFSET', 'UNION', 'UNION ALL', 'INTERSECT', 'EXCEPT', 'WINDOW', 'AS', 'SET', 'SELECT', 'VALUES'];
-const STARTS = ['SELECT', 'SELECT * FROM', 'INSERT INTO', 'UPDATE', 'DELETE FROM', 'REPLACE INTO', 'WITH', 'WITH RECURSIVE', 'CREATE TABLE', 'CREATE INDEX', 'CREATE DATABASE', 'ALTER TABLE', 'DROP TABLE', 'DROP INDEX', 'DROP DATABASE', 'TRUNCATE TABLE', 'SHOW TABLES', 'SHOW DATABASES', 'SHOW CREATE TABLE', 'SHOW INDEX FROM', 'DESCRIBE', 'EXPLAIN', 'USE', 'SET FOREIGN_KEY_CHECKS ='];
+const STARTS = ['SELECT', 'SELECT * FROM', 'INSERT INTO', 'UPDATE', 'DELETE FROM', 'REPLACE INTO', 'WITH', 'WITH RECURSIVE', 'CREATE TABLE', 'CREATE INDEX', 'CREATE DATABASE', 'ALTER TABLE', 'DROP TABLE', 'DROP INDEX', 'DROP DATABASE', 'TRUNCATE TABLE', 'SHOW TABLES', 'SHOW DATABASES', 'SHOW CREATE TABLE', 'SHOW INDEX FROM', 'DESCRIBE', 'EXPLAIN', 'USE', 'SET FOREIGN_KEY_CHECKS =', 'SET', 'BEGIN', 'COMMIT', 'ROLLBACK', 'SAVEPOINT', 'CREATE VIEW', 'CREATE TRIGGER', 'CREATE PROCEDURE', 'CREATE FUNCTION', 'CREATE TEMPORARY TABLE', 'CREATE FULLTEXT INDEX', 'DROP VIEW', 'DROP TRIGGER', 'DROP PROCEDURE', 'DROP FUNCTION', 'RENAME TABLE', 'CALL', 'PREPARE', 'EXECUTE', 'EXPLAIN ANALYZE', 'SHOW FULL TABLES', 'SHOW TRIGGERS', 'SHOW WARNINGS', 'SHOW VARIABLES', 'SHOW PROCEDURE STATUS', 'LOCK TABLES', 'UNLOCK TABLES'];
 const catalogs = new Map(); // 資料庫 → Promise<Map<表, 欄位[]>>；結構可能改變時由 tree() 清空
 function catalog(d) {
   if (!d) return Promise.resolve(new Map());
@@ -560,8 +585,10 @@ function scanTables(ts) {
   for (let i = 0; i < ts.length; i++) {
     const u = up(ts[i]);
     if (expect && isId(ts[i])) {
-      const j = up(ts[i + 1]) === 'AS' ? i + 2 : i + 1, name = unq(ts[i]), al = isId(ts[j]) ? unq(ts[j]) : null;
-      refs.push({ name, alias: al ?? name }); expect = false;
+      let name = unq(ts[i]), short = name;
+      if (ts[i + 1]?.v === '.' && isId(ts[i + 2])) { i += 2; short = unq(ts[i]); name += '.' + short; } // 資料庫.資料表
+      const j = up(ts[i + 1]) === 'AS' ? i + 2 : i + 1, al = isId(ts[j]) ? unq(ts[j]) : null;
+      refs.push({ name, alias: al ?? short }); expect = false;
       if (al !== null) i = j;
     } else if (['FROM', 'JOIN', 'INTO', 'UPDATE', 'TABLE', 'REFERENCES', 'DESCRIBE', 'TRUNCATE'].includes(u) && !(u === 'UPDATE' && ['KEY', 'ON'].includes(up(ts[i - 1]))) && !(u === 'TABLE' && ['FROM', 'JOIN'].includes(up(ts[i - 1])))) { expect = true; from = u === 'FROM' || u === 'JOIN'; }
     else if (u === ',' && from && !expect) expect = isId(ts[i - 1]) || ts[i - 1]?.v === ')';
@@ -587,16 +614,18 @@ async function suggest(src, pos, db, manual) {
   // 表名後面的字可能是別名，也可能是 WHERE、JOIN 等子句的開頭
   const maybeAlias = typed && !tick && isId(last) && scanTables([...b, last]).refs.length === scanTables(b).refs.length && scanTables([...b, last]).refs.some((r, i) => r.alias !== scanTables(b).refs[i].alias);
   if (maybeAlias && up(prev) === 'AS') return null;
-  const cat = await catalog(db), items = [];
+  const cat = new Map(await catalog(db)), items = [], home = [...cat.keys()];
+  for (const r of refs) if (r.name.includes('.') && !cat.has(r.name)) { const [d, t] = r.name.split('.'); for (const [n, c] of await catalog(d)) if (n.toLowerCase() === t.toLowerCase()) cat.set(r.name, c); } // 其他資料庫的資料表
   const quote = n => tick || !/^[A-Za-z_]\w*$/.test(n) || KW.has(n.toUpperCase()) ? Q(n) : n;
   const table = n => [...cat.keys()].find(t => t === n) ?? [...cat.keys()].find(t => t.toLowerCase() === n.toLowerCase());
   const add = (rank, kind, label, detail, insert = quote(label)) => items.push({ rank, kind, label, detail, insert });
   const cols = (rank, t) => { for (const c of cat.get(table(t)) || []) add(rank, 'col', c.name, `${c.type.toLowerCase()} · ${t}`); };
   const word = (rank, list, detail) => { if (!tick) for (const w of list) add(rank, 'kw', w, detail, pre && pre === low ? w.toLowerCase() : w); };
-  if (prev?.v === '.') { const q = b.at(-2), r = q && refs.find(r => r.alias.toLowerCase() === unq(q).toLowerCase()); if (q) cols(0, r ? r.name : unq(q)); }
+  if (prev?.v === '.') { const q = b.at(-2), r = q && refs.find(r => r.alias.toLowerCase() === unq(q).toLowerCase()); const other = q && scanTables(b.slice(0, -2)).expect && (await dbs()).find(d => d === unq(q)); if (other) for (const t of (await catalog(other)).keys()) add(0, 'table', t, $t`資料表`); else if (q) cols(0, r ? r.name : unq(q)); }
+  else if (b.length === 1 && ['CREATE', 'DROP'].includes(up(prev))) word(0, ['TABLE', 'INDEX', 'VIEW', 'TRIGGER', 'PROCEDURE', 'FUNCTION', 'DATABASE', 'TEMPORARY TABLE', ...(up(prev) === 'CREATE' ? ['UNIQUE INDEX', 'FULLTEXT INDEX', 'OR REPLACE VIEW'] : [])], $t`關鍵字`);
   else if (up(prev) === 'USE' || (up(prev) === 'DATABASE' && up(b.at(-2)) === 'DROP')) { for (const d of await dbs()) add(0, 'db', d, $t`資料庫`); }
   else if (scanTables(b).expect) {
-    for (const t of cat.keys()) add(0, 'table', t, $t`資料表`);
+    for (const t of home) add(0, 'table', t, $t`資料表`);
     stmt.forEach((t, i) => { if (isId(t) && ['WITH', 'RECURSIVE', ','].includes(up(stmt[i - 1])) && up(stmt[i + 1]) === 'AS' && stmt[i + 2]?.v === '(') add(0, 'table', unq(t), 'WITH'); });
     if (['TABLE', 'UPDATE', 'INTO'].includes(up(prev))) word(2, ['IF EXISTS', 'IF NOT EXISTS'], $t`關鍵字`);
   } else if (!b.length) word(0, STARTS, $t`關鍵字`);
@@ -605,13 +634,13 @@ async function suggest(src, pos, db, manual) {
     const named = up(prev) === 'TABLE' && ['FROM', 'JOIN'].includes(up(b.at(-2))); // 把保留字 table 當表名
     const operand = !named && (!prev || (prev.k === 'o' && prev.v !== ')') || (prev.k === 'w' && KW.has(up(prev)) && !['NULL', 'END', 'TRUE', 'FALSE'].includes(up(prev)))); // 前面是運算子或關鍵字：接著應是欄位或函式
     const names = refs.filter(r => table(r.name)), ddl = ['CREATE', 'ALTER'].includes(up(b[0]));
-    if (names.length) new Set(names.map(r => r.name)).forEach(n => cols(operand ? 0 : 2, n)); else if (!ddl) for (const t of cat.keys()) cols(3, t);
+    if (names.length) new Set(names.map(r => r.name)).forEach(n => cols(operand ? 0 : 2, n)); else if (!ddl) for (const t of home) cols(3, t);
     for (const r of refs) if (r.alias !== r.name) add(operand ? 1 : 3, 'table', r.alias, $t`別名`);
     if (ddl) word(1, IDBSQL.types, $t`型態`);
     if (!operand) word(1, CLAUSES, $t`關鍵字`);
     word(1, PHRASES, $t`關鍵字`);
     if (!tick) for (const f of FNS) add(2, 'fn', f, $t`函式`, (pre && pre === low ? f.toLowerCase() : f) + '()');
-    for (const t of cat.keys()) add(3, 'table', t, $t`資料表`);
+    for (const t of home) add(3, 'table', t, $t`資料表`);
   }
   const seen = new Set(), at = x => x.label.toLowerCase().indexOf(low);
   const list = items.map((x, i) => ({ ...x, i, at: at(x) })).filter(x => (x.at === 0 || (x.at > 0 && low.length > 1)) && !seen.has(x.kind + x.label) && seen.add(x.kind + x.label))
@@ -653,18 +682,32 @@ async function acOpen(ed, manual) {
 }
 addEventListener('resize', acClose);
 
-/** 以分號切出可執行的區塊 [{ s, e }]。前面的註解算在同一區塊；分號後同一行的註解屬於前一個區塊 */
+/**
+ * 以分號切出可執行的區塊 [{ s, e }]。前面的註解算在同一區塊；分號後同一行的註解屬於前一個區塊。
+ * 程序、函式與觸發程序裡 BEGIN … END 之間的分號不切開；DELIMITER 改用的分隔符號也認得
+ */
 function sqlBlocks(src) {
-  const out = []; let s = -1, e = 0, has = false;
-  const end = () => { if (has) out.push({ s, e }); s = -1; has = false; };
+  const out = [], raw = src; let s = -1, e = 0, has = false, n = 0, depth = 0, prog = false, prev = '', skip = false;
+  src = IDBSQL.undelimit(src); // 長度不變，自訂的分隔符號換成分號
+  const end = () => { if (has) out.push({ s, e }); s = -1; has = prog = false; n = depth = 0; prev = ''; };
   for (const t of lex(src)) {
     if (t.k === '_') continue;
-    const prev = out.at(-1);
-    if (t.k === 'x' && s < 0 && prev && !src.slice(prev.e, t.s).includes('\n')) { prev.e = t.e; continue; }
-    if (t.v === ';') { if (has) { e = t.e; end(); } continue; }
+    const last = out.at(-1);
+    if (t.k === 'x' && s < 0 && last && !src.slice(last.e, t.s).includes('\n')) { last.e = t.e; continue; }
+    if (t.v === ';' && depth <= 0) { if (has) { if (raw[t.s] === ';') e = t.e; end(); } continue; }
     if (s < 0) s = t.s;
-    if (t.k !== 'x') has = true;
     e = t.e;
+    if (t.k === 'x') continue;
+    has = true; n++;
+    const u = t.k === 'w' ? t.v.toUpperCase() : t.v;
+    if (n === 1) prog = u === 'CREATE'; else if (n < 5 && prog === true && ['PROCEDURE', 'FUNCTION', 'TRIGGER'].includes(u)) prog = 'body';
+    if (prog === 'body' && t.k === 'w') {
+      const head = [';', 'BEGIN', 'THEN', 'ELSE', 'DO', 'LOOP', 'REPEAT', ':'].includes(prev); // 敘述開頭才是流程控制，IF()、REPEAT() 是函式
+      if (skip && ['IF', 'CASE', 'LOOP', 'WHILE', 'REPEAT'].includes(u)) { prev = ';'; skip = false; continue; } // END IF、END LOOP…
+      if (u === 'BEGIN' || u === 'CASE' || (head && ['IF', 'LOOP', 'WHILE', 'REPEAT'].includes(u))) depth++;
+      else if (u === 'END') depth--;
+    }
+    skip = u === 'END'; prev = u;
   }
   end();
   return out;
@@ -805,6 +848,11 @@ const VIEWS = {
       }
       out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, [$t`資料表`, $t`動作`, $t`資料列數`, $t`主鍵`, $t`索引`].map((t, i) => h('th', { className: i === 2 || i === 4 ? 'n' : '' }, t)))), h('tbody', {}, rows))), h('p', { className: 'mut' }, $t`${ts.length} 張資料表`));
     } else out.append(h('p', {}, $t`資料庫裡沒有資料表。`));
+    const progs = await conn.programs(), KIND = { VIEW: $t`檢視表`, PROCEDURE: $t`預存程序`, FUNCTION: $t`函式`, TRIGGER: $t`觸發程序` };
+    if (progs.length) out.append(h('h3', {}, $t`檢視表與程式`), h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, [$t`名稱`, $t`種類`, $t`資料表`, $t`動作`].map(t => h('th', {}, t)))), h('tbody', {}, progs.map(p => {
+      const drop = `DROP ${p.kind} IF EXISTS ${Q(p.name)}`;
+      return h('tr', {}, h('td', {}, p.kind === 'VIEW' ? A(p.name, { db: s.db, table: p.name }) : p.name), h('td', {}, KIND[p.kind]), h('td', {}, p.on || ''), h('td', { className: 'act' }, A($t`編輯`, { db: s.db, tab: 'sql', q: `${drop};\n${p.sql};` }), B($t`刪除`, () => ask($t`確定要刪除 ${p.name}？`, drop, [], $t`已刪除 ${p.name}。`), 'lk dg')));
+    })))));
     let n = 4; const body = h('tbody', {}, [0, 1, 2, 3].map(i => colRow(i)));
     const f = form($t`建立新資料表`, f => {
       const defs = [], pk = [], name = val(f, 'tn');
@@ -833,11 +881,12 @@ const VIEWS = {
       s.page = page;
       const tail = `FROM ${T}${w}${s.sort ? ` ORDER BY ${Q(s.sort)}${s.dir === 'desc' ? ' DESC' : ''}` : ''} LIMIT ${per} OFFSET ${page * per}`;
       sql = `SELECT * ${tail}`;
-      [r] = await conn.run(`SELECT _key, * ${tail}`);
+      [r] = await conn.run(d.view ? sql : `SELECT _key, * ${tail}`);
+      if (d.view) { r.fields.unshift({ name: '_key' }); r.matrix = r.matrix.map(x => [null, ...x]); }
     } catch (e) { out.append(say(errText(e), 'err'), bar); return; }
     const page = s.page, last = Math.max(0, Math.ceil(total / per) - 1), rows = r.matrix, keys = rows.map(x => x[0]);
     out.append(say(total ? $t`正在顯示第 ${page * per} - ${page * per + rows.length - 1} 列（總計 ${total.toLocaleString()} 筆，查詢用了 ${secs(r.ms)} 秒。）` : $t`傳回空的查詢結果（即零列資料）。（查詢用了 ${secs(r.ms)} 秒。）`), sqlBox(sql, s), bar);
-    if (!total) { if (!s.where) out.append(h('p', {}, A($t`新增第一筆資料`, { db: s.db, table: s.table, tab: 'insert' }))); return; }
+    if (!total) { if (!s.where && !d.view) out.append(h('p', {}, A($t`新增第一筆資料`, { db: s.db, table: s.table, tab: 'insert' }))); return; }
     const nb = (t, p, dis, lab) => h('button', { className: 'b', type: 'button', disabled: dis, 'aria-label': lab, onclick: () => go({ ...o, page: p }) }, t);
     const pager = () => h('div', { className: 'bar pg' }, nb('«', 0, page === 0, $t`第一頁`), nb('‹', page - 1, page === 0, $t`上一頁`), h('select', { 'aria-label': $t`頁次`, onchange: e => go({ ...o, page: e.target.value }) }, pages(page, last).map(p => opt(String(p), String(p + 1), String(page)))), `/ ${last + 1}`, nb('›', page + 1, page === last, $t`下一頁`), nb('»', last, page === last, $t`最末頁`), h('span', { className: 'sp' }), h('label', {}, $t`資料列數：`, h('select', { onchange: e => go({ ...o, per: e.target.value, page: null }) }, PER.map(n => opt(String(n), String(n), String(per))))));
     const pk = [].concat(d.keyPath ?? []), sel = new Set(), names = r.fields.slice(1).map(f => f.name);
@@ -845,29 +894,30 @@ const VIEWS = {
     const sync = () => { multi.disabled = !sel.size; allBox.checked = sel.size === rows.length; allBox.indeterminate = sel.size > 0 && sel.size < rows.length; };
     const allBox = h('input', { type: 'checkbox', onchange: e => { boxes.forEach((b, i) => { b.checked = e.target.checked; e.target.checked ? sel.add(i) : sel.delete(i); }); sync(); } });
     const known = n => d.managed || n !== '_key';
-    const head = h('tr', {}, h('th', { colSpan: 2 }, $t`動作`), names.map((n, j) => { const on = s.sort === n; return h('th', { className: numCol(rows, j + 1), 'aria-sort': on ? (s.dir === 'desc' ? 'descending' : 'ascending') : null }, A(n + (on ? (s.dir === 'desc' ? ' ▼' : ' ▲') : ''), { ...o, sort: n, dir: on && s.dir !== 'desc' ? 'desc' : null }), pk.includes(n) && keyIcon()); }));
+    const head = h('tr', {}, !d.view && h('th', { colSpan: 2 }, $t`動作`), names.map((n, j) => { const on = s.sort === n; return h('th', { className: numCol(rows, j + 1), 'aria-sort': on ? (s.dir === 'desc' ? 'descending' : 'ascending') : null }, A(n + (on ? (s.dir === 'desc' ? ' ▼' : ' ▲') : ''), { ...o, sort: n, dir: on && s.dir !== 'desc' ? 'desc' : null }), pk.includes(n) && keyIcon()); }));
     const body = rows.map((row, i) => {
       const box = h('input', { type: 'checkbox', 'aria-label': $t`選取第 ${i + 1} 列`, onchange: e => { e.target.checked ? sel.add(i) : sel.delete(i); sync(); } }); boxes.push(box);
       const rec = () => Object.fromEntries(names.map((n, j) => [n, row[j + 1]]));
-      return h('tr', {}, h('td', {}, box), h('td', { className: 'act' }, B($t`編輯`, () => rowForm(s, d, rec(), keys[i], 'edit')), B($t`複製`, () => rowForm(s, d, rec(), keys[i], 'copy')), B($t`刪除`, () => ask($t`確定要刪除這筆資料？`, `DELETE FROM ${T} WHERE _key = ?`, [keys[i]], $t`已刪除 1 筆資料。`), 'lk dg')),
+      return h('tr', {}, !d.view && h('td', {}, box), !d.view && h('td', { className: 'act' }, B($t`編輯`, () => rowForm(s, d, rec(), keys[i], 'edit')), B($t`複製`, () => rowForm(s, d, rec(), keys[i], 'copy')), B($t`刪除`, () => ask($t`確定要刪除這筆資料？`, `DELETE FROM ${T} WHERE _key = ?`, [keys[i]], $t`已刪除 1 筆資料。`), 'lk dg')),
         names.map((n, j) => {
           const v = row[j + 1], td = cell(v);
-          if (known(n) && !isBin(v)) { td.tabIndex = 0; const ed = () => inline(td, s, d, n, v, keys[i]); td.addEventListener('dblclick', ed); td.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === td) { e.preventDefault(); ed(); } }); }
+          if (!d.view && known(n) && !isBin(v) && !d.columns.find(c => c.name === n)?.gen) { td.tabIndex = 0; const ed = () => inline(td, s, d, n, v, keys[i]); td.addEventListener('dblclick', ed); td.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === td) { e.preventDefault(); ed(); } }); }
           return td;
         }));
     });
-    out.append(pager(), h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, head), h('tbody', {}, body))), h('div', { className: 'bar' }, h('label', {}, allBox, $t` 全選`), h('span', { className: 'mut' }, $t`已選取項目：`), multi, h('span', { className: 'sp' }), h('span', { className: 'mut' }, $t`雙擊儲存格可直接編輯`)), pager());
+    out.append(pager(), h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, head), h('tbody', {}, body))), d.view ? h('p', { className: 'mut' }, $t`檢視表只能讀取，要修改資料請開啟原本的資料表。`) : h('div', { className: 'bar' }, h('label', {}, allBox, $t` 全選`), h('span', { className: 'mut' }, $t`已選取項目：`), multi, h('span', { className: 'sp' }), h('span', { className: 'mut' }, $t`雙擊儲存格可直接編輯`)), pager());
     sync();
   },
 
   async 'table.structure'(s, out) {
     const d = await conn.describe(s.table), T = Q(s.table), desc = await all('DESCRIBE ' + T);
     if (!d.managed) out.append(say($t`這張表是由其他程式建立的，沒有欄位定義。以下欄位由前 200 筆資料推斷，寫入時不檢查型別。`, 'info'));
-    out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['#', $t`名稱`, $t`型態`, $t`空值`, $t`預設值`, $t`額外資訊`, d.managed && $t`動作`].filter(Boolean).map((t, i) => h('th', { className: i ? '' : 'n' }, t)))), h('tbody', {}, desc.map((c, i) => h('tr', {}, h('td', { className: 'n' }, i + 1), h('td', {}, h('b', {}, c.Field), c.Key === 'PRI' ? keyIcon() : c.Key ? h('span', { className: 'tag' }, c.Key === 'UNI' ? $t`唯一` : $t`索引`) : ''), h('td', {}, c.Type, d.columns[i].mixed && h('span', { className: 'tag' }, $t`混合型別`)), h('td', {}, c.Null === 'YES' ? $t`是` : $t`否`), h('td', {}, c.Default === null ? h('span', { className: 'nul' }, c.Null === 'YES' ? 'NULL' : $t`無`) : text(c.Default)), h('td', {}, c.Extra),
-      d.managed && h('td', { className: 'act' }, c.Key !== 'PRI' && B($t`刪除`, () => ask($t`確定要刪除欄位 ${c.Field}？該欄位的資料會一併刪除。`, `ALTER TABLE ${T} DROP COLUMN ${Q(c.Field)}`, [], $t`已刪除欄位 ${c.Field}。`), 'lk dg'))))))));
+    out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['#', $t`名稱`, $t`型態`, $t`空值`, $t`預設值`, $t`額外資訊`, d.managed && !d.view && $t`動作`].filter(Boolean).map((t, i) => h('th', { className: i ? '' : 'n' }, t)))), h('tbody', {}, desc.map((c, i) => h('tr', {}, h('td', { className: 'n' }, i + 1), h('td', {}, h('b', {}, c.Field), c.Key === 'PRI' ? keyIcon() : c.Key ? h('span', { className: 'tag' }, c.Key === 'UNI' ? $t`唯一` : $t`索引`) : ''), h('td', {}, c.Type, d.columns[i].mixed && h('span', { className: 'tag' }, $t`混合型別`)), h('td', {}, c.Null === 'YES' ? $t`是` : $t`否`), h('td', {}, c.Default === null ? h('span', { className: 'nul' }, c.Null === 'YES' ? 'NULL' : $t`無`) : text(c.Default)), h('td', {}, c.Extra),
+      d.managed && !d.view && h('td', { className: 'act' }, c.Key !== 'PRI' && B($t`刪除`, () => ask($t`確定要刪除欄位 ${c.Field}？該欄位的資料會一併刪除。`, `ALTER TABLE ${T} DROP COLUMN ${Q(c.Field)}`, [], $t`已刪除欄位 ${c.Field}。`), 'lk dg'))))))));
+    if (d.view) { out.append(h('h3', {}, $t`檢視表定義`), h('div', { className: 'sql' }, code((await conn.run('SHOW CREATE TABLE ' + T))[0].matrix[0][1]))); return; }
     if (d.managed) out.append(form($t`新增欄位`, f => { if (val(f, 'name0')) act(`ALTER TABLE ${T} ADD COLUMN ${colSQL(f, 0)}`, [], $t`已新增欄位 ${val(f, 'name0')}。`); }, h('div', { className: 'wrap' }, h('table', {}, colHead(false), h('tbody', {}, colRow(0, false)))), Go($t`新增`)));
-    const idx = [...(d.keyPath !== null ? [{ name: 'PRIMARY', keyPath: d.keyPath, unique: true }] : []), ...d.indexes];
-    out.append(h('h3', {}, $t`索引`), idx.length ? h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, [$t`鍵名`, $t`欄位`, $t`唯一`, 'multiEntry', $t`動作`].map(t => h('th', {}, t)))), h('tbody', {}, idx.map(x => h('tr', {}, h('td', {}, x.name), h('td', {}, [].concat(x.keyPath).join(', ')), h('td', {}, x.unique ? $t`是` : $t`否`), h('td', {}, x.multiEntry ? $t`是` : $t`否`), h('td', { className: 'act' }, x.name !== 'PRIMARY' && B($t`刪除`, () => ask($t`確定要刪除索引 ${x.name}？`, `DROP INDEX ${Q(x.name)} ON ${T}`, [], $t`已刪除索引 ${x.name}。`), 'lk dg'))))))) : h('p', { className: 'mut' }, $t`沒有定義索引。`),
+    const idx = [...(d.keyPath !== null ? [{ name: 'PRIMARY', keyPath: d.keyPath, unique: true }] : []), ...d.indexes, ...d.fulltext.map(x => ({ name: x.name, keyPath: x.cols, full: true }))];
+    out.append(h('h3', {}, $t`索引`), idx.length ? h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, [$t`鍵名`, $t`欄位`, $t`唯一`, 'multiEntry', $t`動作`].map(t => h('th', {}, t)))), h('tbody', {}, idx.map(x => h('tr', {}, h('td', {}, x.name, x.full && h('span', { className: 'tag' }, 'FULLTEXT')), h('td', {}, [].concat(x.keyPath).join(', ')), h('td', {}, x.unique ? $t`是` : $t`否`), h('td', {}, x.multiEntry ? $t`是` : $t`否`), h('td', { className: 'act' }, x.name !== 'PRIMARY' && B($t`刪除`, () => ask($t`確定要刪除索引 ${x.name}？`, `DROP INDEX ${Q(x.name)} ON ${T}`, [], $t`已刪除索引 ${x.name}。`), 'lk dg'))))))) : h('p', { className: 'mut' }, $t`沒有定義索引。`),
       form($t`新增索引`, f => {
         const cols = val(f, 'cols').split(',').map(c => c.trim()).filter(Boolean); if (!cols.length) return;
         act(`CREATE ${f.elements.u.checked ? 'UNIQUE ' : ''}INDEX ${Q(val(f, 'n') || cols.join('_'))} ON ${T} (${cols.map(c => c.split('.').map(Q).join('.')).join(', ')})`, [], $t`已新增索引。`);
@@ -889,8 +939,9 @@ const VIEWS = {
       store.set('hist', [sql, ...store.get('hist', []).filter(q => q !== sql)].slice(0, 30)); fill();
       let list, err; const before = conn.database;
       try { list = await conn.run(sql); } catch (e) { err = e; list = e.done || []; }
+      const note = await settle(conn);
       reclaim(list);
-      showResults(res, list, err, s);
+      showResults(res, list, err, s); if (note) res.prepend(note);
       btn.disabled = false;
       if (conn.database && conn.database !== before) { open.add(conn.database); if (list.at(-1)?.type === 'use') return go({ db: conn.database, tab: 'sql' }); }
       tree();
@@ -927,13 +978,13 @@ const VIEWS = {
   async 'table.insert'(s, out) { out.append(buildForm(s, await conn.describe(s.table), {}, undefined, 'insert')); },
 
   async export(s, out) {
-    const ts = s.table ? [s.table] : await tables();
-    if (!ts.length) { out.append(h('p', {}, $t`沒有可匯出的資料表。`)); return; }
+    const ts = s.table ? [s.table] : await tables(), progs = s.table ? [] : await conn.programs();
+    if (!ts.length && !progs.length) { out.append(h('p', {}, $t`沒有可匯出的資料表。`)); return; }
     const f = form(s.table ? $t`匯出資料表 ${s.table}` : $t`匯出資料庫 ${s.db}`, async f => {
       f.querySelectorAll('.msg').forEach(m => m.remove());
-      try { const w = await doExport(s, ts.filter((t, i) => s.table || f.elements['t' + i].checked), f.elements.fmt.value); f.append(say($t`已產生檔案。` + (w ? `\n${w}` : ''), w ? 'info' : '')); } catch (e) { f.append(say(errText(e), 'err')); }
+      try { const w = await doExport(s, ts.filter((t, i) => s.table || f.elements['t' + i].checked), f.elements.fmt.value, !!f.elements.progs?.checked); f.append(say($t`已產生檔案。` + (w ? `\n${w}` : ''), w ? 'info' : '')); } catch (e) { f.append(say(errText(e), 'err')); }
     }, h('div', { className: 'row' }, h('label', {}, $t`格式：`, h('select', { name: 'fmt' }, opt('sql', 'SQL'), opt('json', 'JSON'), s.table && opt('csv', 'CSV')))),
-      !s.table && ts.map((t, i) => h('div', {}, h('label', {}, h('input', { type: 'checkbox', name: 't' + i, checked: true }), ' ' + t))), h('div', { className: 'row' }, Go($t`匯出`)));
+      !s.table && ts.map((t, i) => h('div', {}, h('label', {}, h('input', { type: 'checkbox', name: 't' + i, checked: true }), ' ' + t))), progs.length > 0 && h('div', {}, h('label', {}, h('input', { type: 'checkbox', name: 'progs', checked: true }), $t` 檢視表、程序、函式與觸發程序（只適用 SQL 格式）`)), h('div', { className: 'row' }, Go($t`匯出`)));
     out.append(f);
   },
 
@@ -942,14 +993,17 @@ const VIEWS = {
       const file = f.elements.file.files[0]; if (!file) return;
       try {
         const txt = (await file.text()).replace(/^\uFEFF/, '');
-        if (/\.sql$/i.test(file.name)) { const r = await conn.run(txt); flash = say($t`匯入成功，執行了 ${r.length} 個敘述。`); return go({ db: conn.database }); }
+        if (/\.sql$/i.test(file.name)) { let r, note; try { r = await conn.run(txt); } finally { note = await settle(conn); } flash = h('div', {}, say($t`匯入成功，執行了 ${r.length} 個敘述。`), note); return go({ db: conn.database }); }
         const j = JSON.parse(txt), map = Array.isArray(j) ? { [s.table || '']: j } : j; let n = 0;
         if (Array.isArray(j) && !s.table) throw new Error($t`JSON 陣列要在資料表的「匯入」分頁匯入`);
         if (s.table && !Array.isArray(j)) throw new Error($t`匯入資料表需要物件陣列的 JSON`);
         const have = await tables(), miss = Object.keys(map).filter(t => !have.includes(t));
         if (miss.length) throw new Error($t`資料表不存在，請先建立：${miss.join($t`、`)}`);
         if (!s.table) await conn.query('SET FOREIGN_KEY_CHECKS = 0'); // 多張表不一定依父子順序排列
-        for (const t in map) if (map[t].length) n += (await conn.query(`INSERT INTO ${Q(t)} SET ?`, [map[t]]))[0].affectedRows;
+        for (const t in map) if (map[t].length) {
+          const gen = (await conn.describe(t)).columns.filter(c => c.gen).map(c => c.name); // 產生欄位由引擎計算，不能寫入
+          n += (await conn.query(`INSERT INTO ${Q(t)} SET ?`, [map[t].map(r => gen.length ? Object.fromEntries(Object.entries(r).filter(([k]) => !gen.includes(k))) : r)]))[0].affectedRows;
+        }
         flash = say($t`匯入成功，新增了 ${n} 筆資料。`); go({ db: s.db, table: s.table });
       } catch (e) { flash = say((e.done?.length ? $t`前 ${e.done.length} 個敘述已執行，之後失敗：\n` : '') + (e.code ? errText(e) : e.message), 'err'); render(); }
       finally { await conn.query('SET FOREIGN_KEY_CHECKS = 1'); }
@@ -961,6 +1015,7 @@ const VIEWS = {
   },
   async 'table.ops'(s, out) {
     const T = Q(s.table), o = { db: s.db };
+    if ((await conn.describe(s.table)).view) { out.append(h('fieldset', {}, h('legend', {}, $t`刪除檢視表`), B($t`刪除檢視表 ${s.table} (DROP)`, () => ask($t`確定要刪除 ${s.table}？`, `DROP VIEW ${T}`, [], $t`已刪除 ${s.table}。`, o), 'lk dg'))); return; }
     out.append(form($t`重新命名資料表`, f => { const n = val(f, 'n'); if (n !== s.table) conn.query(`ALTER TABLE ${T} RENAME TO ${Q(n)}`).then(() => { flash = say($t`已重新命名為 ${n}。`); go({ ...o, table: n, tab: 'ops' }); }, e => { flash = say(errText(e), 'err'); render(); }); }, h('div', { className: 'row' }, h('input', { name: 'n', required: true, value: s.table, 'aria-label': $t`新名稱` }), Go())),
       h('fieldset', {}, h('legend', {}, $t`刪除資料或資料表`), h('p', {}, B($t`清空資料表 (TRUNCATE)`, () => ask($t`確定要清空資料表 ${s.table}？所有資料都會刪除。`, `TRUNCATE TABLE ${T}`, [], $t`已清空 ${s.table}。`), 'lk dg')), h('p', {}, B($t`刪除資料表 (DROP)`, () => ask($t`確定要刪除資料表 ${s.table}？`, `DROP TABLE ${T}`, [], $t`已刪除 ${s.table}。`, o), 'lk dg'))));
   },
@@ -1011,21 +1066,24 @@ function buildForm(s, d, rec, key, mode) {
       finish(f, `INSERT INTO ${T} SET ?`, [o], () => $t`已新增 1 筆資料。`);
     }, outKey && h('div', { className: 'row' }, h('label', {}, $t`主鍵 _key：`, h('input', { name: 'k', required: !d.auto, placeholder: d.auto ? $t`留空自動編號` : $t`數字會存為數字，加引號為字串` }))), h('p', { className: 'mut' }, $t`這張表沒有欄位定義，請輸入整筆紀錄的 JSON。`), h('textarea', { name: 'j', rows: 14, spellcheck: false, 'aria-label': 'JSON', value: JSON.stringify(tpl, null, 2) }), h('div', { className: 'row' }, Go($t`新增`)));
   }
-  const cols = d.managed ? d.columns : Object.keys(rec).filter(n => n !== '_key').map(n => ({ name: n, type: d.columns.find(c => c.name === n)?.type || '', nullable: true }));
+  const cols = d.managed ? d.columns.filter(c => !c.gen) : Object.keys(rec).filter(n => n !== '_key').map(n => ({ name: n, type: d.columns.find(c => c.name === n)?.type || '', nullable: true }));
   const init = c => { const v = rec[c.name]; if (mode === 'insert') return c.default === null || c.default?.now ? '' : text(c.default); return mode === 'copy' && c.auto ? '' : text(v); };
   const rows = cols.map((c, i) => {
     const v = rec[c.name], t = init(c), bin = isBin(v), isNull = mode === 'insert' ? c.nullable && isNil(c.default) : isNil(v) && c.nullable;
     const nb = h('input', { type: 'checkbox', name: 'n' + i, checked: isNull, 'aria-label': c.name + $t` 設為 NULL` });
     const on = () => { nb.checked = false; };
     const long = c.type === 'JSON' || /TEXT$/.test(c.type) || t.length > 60;
-    const inp = c.type === 'ENUM' && c.args ? h('select', { name: 'v' + i, onchange: on, 'aria-label': c.name }, c.args.map(a => opt(a, a, t)))
+    const file = d.managed && /BLOB|BINARY/.test(c.type);
+    const inp = file ? h('span', {}, h('input', { type: 'file', name: 'v' + i, onchange: on, 'aria-label': c.name }), bin && h('span', { className: 'mut' }, ' ' + t)) : c.type === 'ENUM' && c.args ? h('select', { name: 'v' + i, onchange: on, 'aria-label': c.name }, c.args.map(a => opt(a, a, t)))
       : long ? h('textarea', { name: 'v' + i, rows: 4, value: t, oninput: on, disabled: bin, 'aria-label': c.name }) : h('input', { name: 'v' + i, size: 40, value: t, oninput: on, disabled: bin, 'aria-label': c.name, placeholder: c.auto ? $t`自動編號` : c.default?.now ? 'CURRENT_TIMESTAMP' : '' });
     return h('tr', {}, h('td', {}, c.name), h('td', { className: 'mut' }, c.type.toLowerCase() + (c.args && c.type !== 'ENUM' ? `(${c.args})` : '')), h('td', {}, c.nullable && nb), h('td', { style: 'min-width:300px' }, inp));
   });
-  return form(mode === 'edit' ? $t`編輯 ${s.table}` : $t`新增到 ${s.table}`, f => {
+  return form(mode === 'edit' ? $t`編輯 ${s.table}` : $t`新增到 ${s.table}`, async f => {
     const names = [], vals = [];
     try {
+      const files = await Promise.all(cols.map((c, i) => f.elements['v' + i].files?.[0]?.arrayBuffer()));
       cols.forEach((c, i) => {
+        if (f.elements['v' + i].type === 'file' && !(c.nullable && f.elements['n' + i].checked)) { const old = rec[c.name], b = files[i] ?? (mode === 'copy' && isBin(old) ? old : null); if (b) { names.push(c.name); vals.push(b); } return; }
         const t = f.elements['v' + i].value, nul = c.nullable && f.elements['n' + i].checked, v = rec[c.name];
         if (mode === 'edit') { if (nul ? isNil(v) : !isNil(v) && t === text(v)) return; if (isBin(v) && !nul) return; }
         else if (!nul && t === '' && (c.auto || c.default?.now)) return;
@@ -1042,11 +1100,12 @@ function download(name, body) {
   const a = h('a', { href: URL.createObjectURL(new Blob([body], { type: 'text/plain' })), download: name });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
 }
-async function doExport(s, ts, fmt) {
+async function doExport(s, ts, fmt, withProgs) {
   const warn = []; let body, bin = 0;
   const clean = v => isBin(v) ? (bin++, null) : v;
-  const read = async t => (await conn.run(`SELECT ${(await conn.describe(t)).keyPath === null ? '_key, ' : ''}* FROM ${Q(t)}`))[0];
-  const uniq = r => { const ix = r.fields.map((f, i) => i).filter(i => r.fields.findIndex(f => f.name === r.fields[i].name) === i); return { n: ix.map(i => r.fields[i].name), m: r.matrix.map(x => ix.map(i => clean(x[i]))) }; };
+  const read = async t => { const d = await conn.describe(t); return (await conn.run(`SELECT ${d.keyPath === null && !d.view ? '_key, ' : ''}* FROM ${Q(t)}`))[0]; };
+  const uniq = (r, keep = clean, skip = []) => { const ix = r.fields.map((f, i) => i).filter(i => !skip.includes(r.fields[i].name) && r.fields.findIndex(f => f.name === r.fields[i].name) === i); return { n: ix.map(i => r.fields[i].name), m: r.matrix.map(x => ix.map(i => keep(x[i]))) }; };
+  const hex = b => `x'${Array.from(new Uint8Array(b instanceof ArrayBuffer ? b : b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), x => x.toString(16).padStart(2, '0')).join('')}'`; // SQL 可以用十六進位表示二進位值
   if (fmt === 'json') {
     const o = {};
     for (const t of ts) { const { n, m } = uniq(await read(t)); o[t] = m.map(r => Object.fromEntries(n.map((k, i) => [k, r[i]]).filter(([, v]) => !isNil(v)))); }
@@ -1056,13 +1115,18 @@ async function doExport(s, ts, fmt) {
     body = '\uFEFF' + [n, ...m].map(r => r.map(q).join(',')).join('\r\n');
   } else {
     const L = [$t`-- MyIdxDB Admin SQL Dump\n-- 資料庫：${s.db.replace(/[\r\n]/g, ' ')}\n`];
+    const progs = await conn.programs();
     for (const t of ts) {
-      const r = uniq(await read(t));
+      const d = await conn.describe(t); if (d.view) { L.push(progs.find(p => p.kind === 'VIEW' && p.name === t).sql + ';\n'); continue; }
+      const raw = await read(t);
+      for (const row of raw.matrix) for (let i = 0; i < row.length; i++) if (row[i] instanceof Blob) row[i] = await row[i].arrayBuffer();
+      const r = uniq(raw, v => v, d.columns.filter(c => c.gen).map(c => c.name)); // 產生欄位由引擎計算，不能寫入
       if (r.n.includes('_value')) { warn.push($t`${t} 含有非物件的紀錄，無法以 SQL 表示，已略過；請改用 JSON。`); continue; }
       L.push((await conn.run('SHOW CREATE TABLE ' + Q(t)))[0].matrix[0][1] + ';\n');
-      for (let i = 0; i < r.m.length; i += 200) L.push(`INSERT INTO ${Q(t)} (${r.n.map(Q).join(', ')}) VALUES\n${r.m.slice(i, i + 200).map(x => `(${x.map(E).join(', ')})`).join(',\n')};\n`);
+      for (let i = 0; i < r.m.length; i += 200) L.push(`INSERT INTO ${Q(t)} (${r.n.map(Q).join(', ')}) VALUES\n${r.m.slice(i, i + 200).map(x => `(${x.map(v => isBin(v) ? hex(v) : E(v)).join(', ')})`).join(',\n')};\n`);
     }
     if (L.some(x => /^  CONSTRAINT .* FOREIGN KEY /m.test(x))) { L.splice(1, 0, 'SET FOREIGN_KEY_CHECKS = 0;\n'); L.push('SET FOREIGN_KEY_CHECKS = 1;\n'); } // 匯入時父表可能比子表晚建立
+    for (const p of progs) if (s.table ? p.on === s.table : withProgs && (p.kind !== 'TRIGGER' || ts.includes(p.on))) L.push(p.sql + ';\n'); // 資料寫入後才建立觸發程序
     body = L.join('\n');
   }
   if (bin) warn.push($t`${bin} 個二進位值無法匯出，已改為 NULL。`);
@@ -1166,9 +1230,10 @@ function pgBody() {
     btn.disabled = true; f.res.replaceChildren();
     let c, list = [], err;
     try { c = await IDBSQL.createConnection(f.db || undefined); list = await c.run(sql); } catch (e) { err = e; list = e.done || []; }
+    const note = c && await settle(c);
     if (c) { if (c.database !== f.db) { f.db = c.database; pgTouch(f); } await c.end(); } // 檔案裡的 USE 會改變這個檔案選擇的資料庫
     reclaim(list);
-    showResults(f.res, list, err, null);
+    showResults(f.res, list, err, null); if (note) f.res.prepend(note);
     btn.disabled = false;
     // 瀏覽頁沒有正在編輯的內容時，重新整理以顯示變更
     if (list.some(r => r.result) && $('#view form.bar') && !$('#view td.ed')) render(); else tree();
@@ -1229,85 +1294,91 @@ const SUPPORT = [
   ['y', ['JOIN（INNER、LEFT、RIGHT、CROSS、NATURAL）', 'JOIN (INNER, LEFT, RIGHT, CROSS, NATURAL)'], ['可用 ON 或 USING。等值條件使用 hash join，不需要索引。', 'Use ON or USING. Equality conditions use a hash join and need no index.'], 'SELECT c.name, o.total\nFROM customers c\nLEFT JOIN orders o ON o.customer_id = c.id;'],
   ['y', ['UNION、INTERSECT、EXCEPT', 'UNION, INTERSECT, EXCEPT'], ['可加 ALL 保留重複的列。', 'Add ALL to keep duplicate rows.'], 'SELECT id FROM customers\nEXCEPT\nSELECT customer_id FROM orders;'],
   ['y', ['IN、EXISTS、純量子查詢', 'IN, EXISTS, scalar subqueries'], ['可以參照外層的欄位。', 'Can refer to columns of the outer query.'], 'SELECT name FROM customers c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders o WHERE o.customer_id = c.id\n);'],
-  ['p', 'FROM (SELECT …) AS t', ['必須取別名。不支援 LATERAL，子查詢不能參照外層的欄位。', 'An alias is required. LATERAL is not supported, so the subquery cannot refer to outer columns.'], 'SELECT t.status, t.n\nFROM (SELECT status, COUNT(*) AS n FROM orders GROUP BY status) AS t\nWHERE t.n > 10;'],
+  ['y', 'FROM (SELECT …) AS t', ['必須取別名。', 'An alias is required.'], 'SELECT t.status, t.n\nFROM (SELECT status, COUNT(*) AS n FROM orders GROUP BY status) AS t\nWHERE t.n > 0;'],
+  ['y', 'LATERAL (SELECT …)', ['子查詢可以參照前面資料表的欄位。不能放在 RIGHT JOIN 的右邊。', 'The subquery can refer to columns of earlier tables. Not allowed on the right side of a RIGHT JOIN.'], 'SELECT c.name, t.total\nFROM customers c\nJOIN LATERAL (\n  SELECT total FROM orders o\n  WHERE o.customer_id = c.id ORDER BY total DESC LIMIT 1\n) t ON TRUE;'],
+  ['y', 'JSON_TABLE(…)', ['把 JSON 陣列展開成資料列，支援 NESTED PATH 與 FOR ORDINALITY。', 'Expands a JSON array into rows; NESTED PATH and FOR ORDINALITY are supported.'], 'SELECT c.name, t.tag\nFROM customers c,\n  JSON_TABLE(c.profile, \'$.tags[*]\' COLUMNS (tag VARCHAR(20) PATH \'$\')) t;'],
   ['y', ['WITH、WITH RECURSIVE', 'WITH, WITH RECURSIVE'], ['遞迴最多 1000 層。', 'Recursion can go up to 1000 levels.'], 'WITH RECURSIVE n (i) AS (\n  SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5\n)\nSELECT i FROM n;'],
-  ['p', ['OVER (…)、WINDOW', 'OVER (…), WINDOW'], ['RANGE 只支援 UNBOUNDED 與 CURRENT ROW，其他範圍請用 ROWS；GROUP_CONCAT 不能當視窗函式。', 'RANGE only supports UNBOUNDED and CURRENT ROW; use ROWS for other frames. GROUP_CONCAT cannot be a window function.'], 'SELECT id, total,\n  SUM(total) OVER (ORDER BY id ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS moving\nFROM orders;'],
+  ['y', ['OVER (…)、WINDOW', 'OVER (…), WINDOW'], ['支援 ROWS 與 RANGE（含數值與 INTERVAL 範圍）。與 MySQL 一樣沒有 GROUPS，GROUP_CONCAT 也不能當視窗函式。', 'ROWS and RANGE work, including numeric and INTERVAL offsets. As in MySQL, GROUPS and GROUP_CONCAT as a window function are not available.'], 'SELECT id, ordered_at, SUM(total) OVER (\n  ORDER BY ordered_at RANGE BETWEEN INTERVAL 7 DAY PRECEDING AND CURRENT ROW\n) AS last_7_days\nFROM orders;'],
   ['y', 'CASE WHEN … END', ['依條件回傳不同的值。', 'Returns different values by condition.'], 'SELECT id, CASE WHEN total >= 500 THEN \'high\' ELSE \'low\' END AS level\nFROM orders;'],
-  ['n', ['> ANY (…)、>= ALL (…)', '> ANY (…), >= ALL (…)'], ['請改用 MAX、MIN、IN 或 EXISTS。', 'Use MAX, MIN, IN, or EXISTS instead.'], 'SELECT * FROM orders\nWHERE total >= (SELECT MAX(total) FROM orders);', 'alt'],
-  ['n', ['(a, b) = (1, 2)、(a, b) IN (…)', '(a, b) = (1, 2), (a, b) IN (…)'], ['不支援整列比較，請拆成 AND 條件。', 'Row comparisons are not supported; split them into AND conditions.'], 'SELECT * FROM orders\nWHERE customer_id = 1 AND status = \'paid\';', 'alt'],
-  ['n', 'GROUP BY … WITH ROLLUP', ['請用 UNION ALL 加上總計列。', 'Add a total row with UNION ALL.'], 'SELECT status, SUM(total) AS total FROM orders GROUP BY status\nUNION ALL\nSELECT NULL, SUM(total) FROM orders;', 'alt'],
-  ['n', 'SELECT … FOR UPDATE', ['沒有跨敘述的鎖定。單一敘述本身不可分割，請把讀取與修改寫在同一句。', 'There is no locking across statements. A single statement is atomic, so read and modify in one statement.'], 'UPDATE orders SET total = total + 10 WHERE id = 1;', 'alt'],
-  ['n', ['USE INDEX、FORCE INDEX', 'USE INDEX, FORCE INDEX'], ['會自動選擇索引，可用 EXPLAIN 確認。', 'Indexes are chosen automatically; check with EXPLAIN.'], 'EXPLAIN SELECT * FROM orders WHERE customer_id = 1;', 'alt'],
-  ['n', ['資料庫.資料表', 'database.table'], ['不支援跨資料庫查詢，請先切換資料庫。', 'Cross-database queries are not supported; switch databases first.'], 'USE demo_shop;\nSELECT * FROM customers;', 'alt'],
-  ['n', 'FROM DUAL', ['直接省略 FROM。', 'Simply omit FROM.'], 'SELECT NOW();', 'alt'],
+  ['y', ['> ANY (…)、>= ALL (…)', '> ANY (…), >= ALL (…)'], ['與子查詢的任一列或每一列比較；SOME 等同 ANY。', 'Compares with any row or every row of a subquery; SOME is the same as ANY.'], 'SELECT * FROM orders\nWHERE total >= ALL (SELECT total FROM orders);'],
+  ['y', ['(a, b) = (1, 2)、(a, b) IN (…)', '(a, b) = (1, 2), (a, b) IN (…)'], ['整列比較，IN 的右邊可以是子查詢。', 'Compares whole rows; the right side of IN can be a subquery.'], 'SELECT * FROM orders\nWHERE (customer_id, total) IN (\n  SELECT customer_id, MAX(total) FROM orders GROUP BY customer_id\n);'],
+  ['y', 'GROUP BY … WITH ROLLUP', ['加上小計與總計列，可用 GROUPING() 分辨。', 'Adds subtotal and total rows; tell them apart with GROUPING().'], 'SELECT IF(GROUPING(status), \'All\', status) AS status, SUM(total) AS total\nFROM orders\nGROUP BY status WITH ROLLUP;'],
+  ['p', 'SELECT … FOR UPDATE', ['在交易裡鎖定整張資料表，不是只鎖定符合的列；FOR SHARE 是共用鎖定。', 'Locks the whole table within a transaction, not just the matching rows; FOR SHARE takes a shared lock.'], 'BEGIN;\nSELECT total FROM orders WHERE id = 1 FOR UPDATE;\nUPDATE orders SET total = total + 10 WHERE id = 1;\nCOMMIT;'],
+  ['y', ['USE INDEX、FORCE INDEX、IGNORE INDEX', 'USE INDEX, FORCE INDEX, IGNORE INDEX'], ['限制可以使用的索引，可用 EXPLAIN 確認。', 'Limits which indexes can be used; check with EXPLAIN.'], 'EXPLAIN SELECT * FROM orders IGNORE INDEX (customer_id)\nWHERE customer_id = 1;'],
+  ['p', ['資料庫.資料表', 'database.table'], ['查詢與單一資料表的寫入可以使用其他資料庫；多表 UPDATE、DELETE 與觸發程序只能使用同一個資料庫。', 'Queries and single-table writes can use other databases; multi-table UPDATE and DELETE and triggers must stay within one database.'], 'SELECT c.name FROM demo_shop.customers c;'],
+  ['y', 'FROM DUAL', ['也可以直接省略 FROM。', 'You can also simply omit FROM.'], 'SELECT NOW() FROM DUAL;'],
+  ['y', ['TABLE t、VALUES ROW(…)', 'TABLE t, VALUES ROW(…)'], ['直接列出資料表或一組常數列。', 'Lists a table or a set of constant rows directly.'], 'TABLE customers ORDER BY id LIMIT 3;\nVALUES ROW(1, \'a\'), ROW(2, \'b\');'],
   ['新增與修改資料', 'Changing data'],
   ['y', ['INSERT … VALUES、INSERT … SET', 'INSERT … VALUES, INSERT … SET'], ['一個 INSERT 可新增多列，全部成功或全部取消。', 'One INSERT can add several rows; either all succeed or none do.'], 'INSERT INTO customers (name, city)\nVALUES (\'Ivy\', \'Taipei\'), (\'Jack\', \'Tainan\');'],
   ['y', 'INSERT … SELECT', ['把查詢結果寫入資料表。', 'Writes a query result into a table.'], 'INSERT INTO customers (name, city)\nSELECT CONCAT(name, \' 2\'), city FROM customers WHERE id <= 2;'],
   ['y', 'INSERT IGNORE', ['略過重複或不合規則的列。', 'Skips duplicate or invalid rows.'], 'INSERT IGNORE INTO customers (id, name) VALUES (1, \'Amy\');'],
-  ['p', 'ON DUPLICATE KEY UPDATE', ['新值請用 VALUES(欄位) 取得，不支援 VALUES (…) AS new 的寫法。', 'Get the new value with VALUES(column); the VALUES (…) AS new form is not supported.'], 'INSERT INTO customers (id, name) VALUES (1, \'Amy\')\nON DUPLICATE KEY UPDATE name = VALUES(name);'],
+  ['y', 'ON DUPLICATE KEY UPDATE', ['新值可用 VALUES(欄位) 或 VALUES (…) AS new 取得。', 'Get the new value with VALUES(column) or VALUES (…) AS new.'], 'INSERT INTO customers (id, name) VALUES (1, \'Amy\') AS new\nON DUPLICATE KEY UPDATE name = new.name;'],
   ['y', 'REPLACE INTO', ['主鍵或唯一值重複時，先刪除舊列再新增。', 'Deletes the old row before inserting when a primary or unique key is duplicated.'], 'REPLACE INTO customers (id, name) VALUES (1, \'Amy\');'],
   ['y', 'UPDATE … ORDER BY … LIMIT', ['單一資料表的更新，前面可加 WITH。', 'Updates a single table; WITH can come first.'], 'UPDATE orders SET status = \'paid\'\nWHERE status = \'pending\' ORDER BY id LIMIT 3;'],
   ['y', 'DELETE … ORDER BY … LIMIT', ['單一資料表的刪除，前面可加 WITH。', 'Deletes from a single table; WITH can come first.'], 'DELETE FROM orders WHERE status = \'shipped\' ORDER BY id LIMIT 1;'],
   ['y', 'TRUNCATE TABLE', ['清空資料表。', 'Empties a table.'], 'TRUNCATE TABLE orders;'],
-  ['n', 'UPDATE a JOIN b …', ['不支援多表更新，請用子查詢指定要更新的列。', 'Multi-table updates are not supported; pick the rows with a subquery.'], 'UPDATE orders SET status = \'paid\'\nWHERE customer_id IN (SELECT id FROM customers WHERE id < 3);', 'alt'],
-  ['n', 'DELETE a FROM a JOIN b …', ['不支援多表刪除，請用子查詢，或設定外來鍵 ON DELETE CASCADE。', 'Multi-table deletes are not supported; use a subquery or a foreign key with ON DELETE CASCADE.'], 'DELETE FROM orders\nWHERE customer_id NOT IN (SELECT id FROM customers);', 'alt'],
+  ['y', 'UPDATE a JOIN b … SET …', ['可同時修改多張資料表。與 MySQL 一樣不能搭配 ORDER BY 或 LIMIT。', 'Can change several tables at once. As in MySQL, ORDER BY and LIMIT are not allowed.'], 'UPDATE orders o JOIN customers c ON c.id = o.customer_id\nSET o.status = \'paid\'\nWHERE c.city = \'Taipei\';'],
+  ['y', 'DELETE a FROM a JOIN b …', ['也可以寫成 DELETE FROM a USING a JOIN b。', 'DELETE FROM a USING a JOIN b also works.'], 'DELETE o FROM orders o\nLEFT JOIN customers c ON c.id = o.customer_id\nWHERE c.id IS NULL;'],
   ['n', ['LOAD DATA、INTO OUTFILE', 'LOAD DATA, INTO OUTFILE'], ['請使用介面的「匯入」與「匯出」分頁。', 'Use the Import and Export tabs of the interface.'], 'LOAD DATA INFILE \'orders.csv\' INTO TABLE orders;', 'my'],
   ['資料庫與資料表結構', 'Databases and tables'],
   ['y', ['CREATE DATABASE、DROP DATABASE、USE', 'CREATE DATABASE, DROP DATABASE, USE'], ['可加 IF EXISTS 或 IF NOT EXISTS。', 'IF EXISTS and IF NOT EXISTS are supported.'], 'CREATE DATABASE IF NOT EXISTS my_app;\nUSE my_app;'],
   ['y', 'CREATE TABLE', ['支援 AUTO_INCREMENT、DEFAULT、UNIQUE、多欄主鍵與 ON UPDATE CURRENT_TIMESTAMP。', 'Supports AUTO_INCREMENT, DEFAULT, UNIQUE, multi-column primary keys, and ON UPDATE CURRENT_TIMESTAMP.'], 'CREATE TABLE IF NOT EXISTS notes (\n  id INT PRIMARY KEY AUTO_INCREMENT,\n  title VARCHAR(100) NOT NULL,\n  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n);'],
-  ['p', ['ENGINE、CHARSET、COMMENT', 'ENGINE, CHARSET, COMMENT'], ['資料表選項可以寫，但會忽略；欄位的 COMMENT 會保留。', 'Table options are accepted but ignored; column COMMENTs are kept.'], 'CREATE TABLE IF NOT EXISTS logs (\n  id INT PRIMARY KEY COMMENT \'log id\'\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;'],
+  ['p', ['ENGINE、CHARSET、COLLATE、COMMENT', 'ENGINE, CHARSET, COLLATE, COMMENT'], ['COLLATE 與 COMMENT 有作用；ENGINE、CHARSET 等選項可以寫，但會忽略。', 'COLLATE and COMMENT take effect; ENGINE, CHARSET, and other options are accepted but ignored.'], 'CREATE TABLE IF NOT EXISTS logs (\n  id INT PRIMARY KEY COMMENT \'log id\'\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT=\'access logs\';'],
   ['y', 'ALTER TABLE … ADD / DROP COLUMN', ['可用 FIRST 或 AFTER 指定位置。', 'Use FIRST or AFTER to set the position.'], 'ALTER TABLE customers ADD COLUMN phone VARCHAR(20) AFTER email;'],
   ['y', 'ALTER TABLE … MODIFY / CHANGE / RENAME COLUMN', ['會轉換既有資料，任何一筆無法轉換就整個取消。', 'Converts existing data; the whole change is cancelled if any row cannot be converted.'], 'ALTER TABLE customers MODIFY city VARCHAR(60);'],
-  ['p', 'ALTER TABLE … PRIMARY KEY', ['建表後不能新增或移除主鍵，但可以用 MODIFY、CHANGE 修改主鍵欄位。', 'A primary key cannot be added or dropped after creation, but MODIFY and CHANGE can alter its column.'], 'ALTER TABLE customers MODIFY id BIGINT AUTO_INCREMENT;'],
-  ['n', 'RENAME TABLE a TO b', ['請用 ALTER TABLE … RENAME TO。', 'Use ALTER TABLE … RENAME TO.'], 'ALTER TABLE orders RENAME TO sales;', 'alt'],
-  ['n', 'ALTER COLUMN … SET DEFAULT', ['請用 MODIFY 重寫整個欄位定義。', 'Restate the whole column definition with MODIFY.'], 'ALTER TABLE customers MODIFY city VARCHAR(30) DEFAULT \'Taipei\';', 'alt'],
-  ['n', ['CREATE TABLE … LIKE、… AS SELECT', 'CREATE TABLE … LIKE, … AS SELECT'], ['請先建表，再用 INSERT … SELECT 複製資料。', 'Create the table first, then copy data with INSERT … SELECT.'], 'CREATE TABLE city_list (city VARCHAR(30));\nINSERT INTO city_list SELECT DISTINCT city FROM customers;', 'alt'],
-  ['n', 'CREATE TEMPORARY TABLE', ['單一查詢內的暫時結果可用 WITH。', 'For temporary results within one query, use WITH.'], 'WITH big AS (SELECT * FROM orders WHERE total > 500)\nSELECT status, COUNT(*) AS n FROM big GROUP BY status;', 'alt'],
-  ['n', 'GENERATED ALWAYS AS (…)', ['不支援產生欄位，請在查詢時計算。', 'Generated columns are not supported; compute the value in the query.'], 'SELECT id, total, ROUND(total * 0.05, 2) AS tax FROM orders;', 'alt'],
-  ['n', ['PARTITION BY（資料表分割）', 'PARTITION BY (table partitioning)'], ['不支援資料表分割，請以索引加速查詢。', 'Table partitioning is not supported; speed up queries with indexes.'], 'CREATE TABLE t (id INT PRIMARY KEY) PARTITION BY HASH(id) PARTITIONS 4;', 'my'],
+  ['y', 'ALTER TABLE … ADD / DROP PRIMARY KEY', ['會重建整張表。主鍵欄位有 AUTO_INCREMENT 時，要先用 MODIFY 移除。', 'Rebuilds the table. If the key column is AUTO_INCREMENT, remove that with MODIFY first.'], 'ALTER TABLE orders MODIFY id INT, DROP PRIMARY KEY;\nALTER TABLE orders ADD PRIMARY KEY (id);'],
+  ['y', ['RENAME TABLE、RENAME INDEX', 'RENAME TABLE, RENAME INDEX'], ['RENAME TABLE 可一次改多張資料表的名稱。', 'RENAME TABLE can rename several tables at once.'], 'RENAME TABLE orders TO sales;\nALTER TABLE sales RENAME INDEX customer_id TO idx_customer;'],
+  ['y', ['ALTER COLUMN … SET DEFAULT、DROP DEFAULT', 'ALTER COLUMN … SET DEFAULT, DROP DEFAULT'], ['只改變之後新增的資料列。', 'Only affects rows added afterwards.'], 'ALTER TABLE customers ALTER COLUMN city SET DEFAULT \'Taipei\';'],
+  ['y', ['CREATE TABLE … LIKE、… AS SELECT', 'CREATE TABLE … LIKE, … AS SELECT'], ['LIKE 複製結構與索引；AS SELECT 以查詢結果建立資料表。', 'LIKE copies the structure and indexes; AS SELECT creates a table from a query result.'], 'CREATE TABLE orders_copy LIKE orders;\nCREATE TABLE city_count AS\n  SELECT city, COUNT(*) AS n FROM customers GROUP BY city;'],
+  ['y', 'CREATE TEMPORARY TABLE', ['只有目前的連線看得到，連線結束後刪除。Playground 每次執行都是新的連線，請在同一次執行裡使用。', 'Visible only to the current connection and removed when it ends. Each Playground run is a new connection, so use the table within the same run.'], 'CREATE TEMPORARY TABLE big AS SELECT * FROM orders WHERE total > 500;\nSELECT status, COUNT(*) AS n FROM big GROUP BY status;'],
+  ['y', 'GENERATED ALWAYS AS (…)', ['運算式只能使用同一列的欄位。VIRTUAL 與 STORED 都會存下結果，可以建立索引。', 'The expression can only use columns of the same row. VIRTUAL and STORED both store the result, and both can be indexed.'], 'ALTER TABLE orders\nADD COLUMN tax DECIMAL(10,2) AS (total * 0.05);\nSELECT id, total, tax FROM orders;'],
+  ['p', ['PARTITION BY（資料表分割）', 'PARTITION BY (table partitioning)'], ['可以寫，但會忽略：資料不會真的分割。', 'Accepted but ignored: the data is not actually partitioned.'], 'CREATE TABLE parts (id INT PRIMARY KEY)\nPARTITION BY HASH(id) PARTITIONS 4;'],
   ['索引與條件約束', 'Indexes and constraints'],
   ['y', ['CREATE INDEX、DROP INDEX、UNIQUE', 'CREATE INDEX, DROP INDEX, UNIQUE'], ['也可以寫在 CREATE TABLE 或 ALTER TABLE 裡，支援多欄索引。', 'Also allowed in CREATE TABLE and ALTER TABLE; multi-column indexes are supported.'], 'CREATE INDEX idx_status_date ON orders (status, ordered_at);'],
-  ['p', ['INDEX (name(10))、INDEX (name DESC)', 'INDEX (name(10)), INDEX (name DESC)'], ['可以寫，但前綴長度與排序方向會忽略，一律以整個值建立索引。', 'Accepted, but the prefix length and direction are ignored; the whole value is indexed.'], 'CREATE INDEX idx_name ON customers (name(10));'],
-  ['n', ['INDEX ((運算式))', 'INDEX ((expression))'], ['請把結果存成一個欄位，再為它建立索引。', 'Store the result in a column and index that column.'], 'ALTER TABLE customers ADD COLUMN name_lower VARCHAR(50);\nUPDATE customers SET name_lower = LOWER(name);\nCREATE INDEX idx_name_lower ON customers (name_lower);', 'alt'],
-  ['n', ['FULLTEXT、MATCH … AGAINST', 'FULLTEXT, MATCH … AGAINST'], ['請用 LIKE 或 REGEXP，會掃描整張表。', 'Use LIKE or REGEXP, which scan the whole table.'], 'SELECT * FROM customers WHERE email LIKE \'%example%\';', 'alt'],
+  ['p', ['INDEX (name(10))、INDEX (name DESC)', 'INDEX (name(10)), INDEX (name DESC)'], ['UNIQUE 會依前綴長度判斷重複；一般索引則以整個值建立，排序方向也會忽略。', 'UNIQUE uses the prefix length to detect duplicates; ordinary indexes use the whole value, and the direction is ignored.'], 'CREATE INDEX idx_name ON customers (name(10));'],
+  ['y', ['INDEX ((運算式))', 'INDEX ((expression))'], ['WHERE 使用相同的運算式時會用到這個索引。', 'The index is used when WHERE contains the same expression.'], 'CREATE INDEX idx_name_lower ON customers ((LOWER(name)));\nEXPLAIN SELECT * FROM customers WHERE LOWER(name) = \'amy lin\';'],
+  ['p', ['FULLTEXT、MATCH … AGAINST', 'FULLTEXT, MATCH … AGAINST'], ['支援自然語言與 BOOLEAN MODE，中文以相連的字比對。會掃描整張表，相關度分數與 MySQL 不同；不支援 WITH QUERY EXPANSION。', 'Natural language and BOOLEAN MODE work. It scans the whole table, and relevance scores differ from MySQL; WITH QUERY EXPANSION is not supported.'], 'ALTER TABLE customers ADD FULLTEXT ft_name (name, city);\nSELECT * FROM customers\nWHERE MATCH(name, city) AGAINST(\'+taipei\' IN BOOLEAN MODE);'],
   ['y', 'FOREIGN KEY … REFERENCES', ['動作可用 RESTRICT、NO ACTION、CASCADE、SET NULL。只檢查透過本工具寫入的資料。', 'Actions: RESTRICT, NO ACTION, CASCADE, SET NULL. Only writes made through this tool are checked.'], 'ALTER TABLE orders ADD CONSTRAINT fk_customer\nFOREIGN KEY (customer_id) REFERENCES customers (id) ON DELETE CASCADE;'],
   ['y', 'CHECK', ['條件不成立時拒絕寫入。', 'Rejects writes that do not satisfy the condition.'], 'ALTER TABLE orders ADD CONSTRAINT chk_total CHECK (total >= 0);'],
   ['欄位型別', 'Column types'],
-  ['p', ['TINYINT、INT、BIGINT、BOOLEAN', 'TINYINT, INT, BIGINT, BOOLEAN'], ['都存成 JavaScript 數字：不檢查各型別的範圍，超過 2^53 會失去精度。', 'Stored as JavaScript numbers: ranges are not checked, and precision is lost beyond 2^53.'], 'CREATE TABLE IF NOT EXISTS counters (\n  id INT PRIMARY KEY,\n  hits BIGINT UNSIGNED DEFAULT 0\n);'],
-  ['p', ['DECIMAL、FLOAT、DOUBLE', 'DECIMAL, FLOAT, DOUBLE'], ['DECIMAL 會依小數位數四捨五入，但不檢查總位數，運算仍是浮點數。', 'DECIMAL is rounded to its decimal places, but total digits are not checked and arithmetic is floating point.'], 'SELECT 0.1 + 0.2 AS raw, ROUND(0.1 + 0.2, 2) AS rounded;'],
+  ['p', ['TINYINT、INT、BIGINT、BOOLEAN', 'TINYINT, INT, BIGINT, BOOLEAN'], ['會檢查各型別的範圍。BIGINT 只能到 ±(2^53 − 1)，超過時拒絕寫入，請改用 VARCHAR。', 'Ranges are checked. BIGINT only goes up to ±(2^53 − 1); larger values are rejected, so use VARCHAR for them.'], 'CREATE TABLE IF NOT EXISTS counters (\n  id INT PRIMARY KEY,\n  hits BIGINT UNSIGNED DEFAULT 0\n);'],
+  ['p', ['DECIMAL、FLOAT、DOUBLE', 'DECIMAL, FLOAT, DOUBLE'], ['會檢查 DECIMAL 的總位數與小數位數，加減乘會修正浮點誤差；但有效位數仍只有約 15 位。', 'DECIMAL digits are checked, and floating-point errors in +, −, and × are corrected; precision is still limited to about 15 significant digits.'], 'SELECT 0.1 + 0.2 AS sum, 1.1 * 3 AS product;'],
   ['y', ['CHAR、VARCHAR、TEXT、ENUM', 'CHAR, VARCHAR, TEXT, ENUM'], ['會檢查 CHAR、VARCHAR 的長度與 ENUM 的選項。', 'CHAR and VARCHAR lengths and ENUM options are checked.'], 'CREATE TABLE IF NOT EXISTS shirts (\n  id INT PRIMARY KEY,\n  size ENUM(\'S\', \'M\', \'L\') NOT NULL\n);'],
-  ['p', 'SET(\'a\', \'b\')', ['可以建立，但存成一般字串，不檢查選項。', 'Can be created, but it is stored as a plain string and options are not checked.'], 'CREATE TABLE IF NOT EXISTS posts (\n  id INT PRIMARY KEY,\n  tags SET(\'news\', \'tech\')\n);'],
+  ['y', 'SET(\'a\', \'b\')', ['會檢查選項，並依定義的順序儲存。', 'Options are checked and stored in the defined order.'], 'CREATE TABLE IF NOT EXISTS posts (\n  id INT PRIMARY KEY,\n  tags SET(\'news\', \'tech\')\n);\nREPLACE INTO posts VALUES (1, \'tech,news\');\nSELECT * FROM posts WHERE FIND_IN_SET(\'tech\', tags);'],
   ['y', ['DATE、DATETIME、TIMESTAMP、TIME', 'DATE, DATETIME, TIMESTAMP, TIME'], ['存成字串，採本地時區。', 'Stored as strings in the local time zone.'], 'SELECT * FROM orders\nWHERE ordered_at BETWEEN \'2026-01-01\' AND \'2026-03-31\';'],
-  ['y', 'JSON', ['存成物件或陣列，不能建立索引。', 'Stored as an object or array; cannot be indexed.'], 'UPDATE customers SET profile = \'{"vip": true, "tags": ["app"]}\'\nWHERE id = 1;'],
-  ['p', 'BLOB', ['內容要在 JavaScript 以參數傳入 Blob 或 ArrayBuffer。不能建立索引，介面上也不能編輯。', 'Pass a Blob or ArrayBuffer as a parameter in JavaScript. Cannot be indexed, or edited in the interface.'], 'CREATE TABLE IF NOT EXISTS photos (\n  id INT PRIMARY KEY AUTO_INCREMENT,\n  data BLOB\n);'],
-  ['n', ['GEOMETRY、POINT', 'GEOMETRY, POINT'], ['請用兩個數字欄位存座標。', 'Store coordinates in two numeric columns.'], 'CREATE TABLE places (\n  id INT PRIMARY KEY,\n  lat DOUBLE,\n  lng DOUBLE\n);', 'alt'],
+  ['y', 'JSON', ['存成物件或陣列。要建立索引，請對運算式建立，例如 ((profile->>\'$.vip\'))。', 'Stored as an object or array. To index it, index an expression such as ((profile->>\'$.vip\')).'], 'UPDATE customers SET profile = JSON_SET(profile, \'$.vip\', TRUE)\nWHERE id = 1;'],
+  ['p', 'BLOB', ['可用十六進位常數、表單的檔案欄位，或在 JavaScript 以參數傳入。不能建立索引，匯出 JSON、CSV 時會變成 NULL。', 'Use a hex literal, the file field in the form, or a JavaScript parameter. Cannot be indexed, and becomes NULL in JSON and CSV exports.'], 'CREATE TABLE IF NOT EXISTS photos (\n  id INT PRIMARY KEY AUTO_INCREMENT,\n  data BLOB\n);\nINSERT INTO photos (data) VALUES (x\'89504E47\');\nSELECT id, HEX(data) FROM photos;'],
+  ['p', 'POINT', ['支援座標點與 ST_DISTANCE、ST_DISTANCE_SPHERE 等函式；沒有 POLYGON 等其他形狀。', 'Points work, with functions such as ST_DISTANCE and ST_DISTANCE_SPHERE; other shapes such as POLYGON do not.'], 'SELECT ST_DISTANCE_SPHERE(\n  POINT(121.56, 25.03), POINT(120.20, 22.99)\n) / 1000 AS km;'],
+  ['n', ['SPATIAL INDEX', 'SPATIAL INDEX'], ['瀏覽器沒有空間索引。請把經緯度存成數字欄位並建立索引，先以範圍篩選。', 'Browsers have no spatial index. Store latitude and longitude in numeric columns, index them, and filter by range first.'], 'CREATE TABLE places (\n  id INT PRIMARY KEY, lat DOUBLE, lng DOUBLE, INDEX (lat)\n);\nSELECT * FROM places\nWHERE lat BETWEEN 24.9 AND 25.1 AND lng BETWEEN 121.4 AND 121.7;', 'alt'],
   ['運算子與函式', 'Operators and functions'],
-  ['p', ['=、<、>、BETWEEN、IN', '=, <, >, BETWEEN, IN'], ['字串比較區分大小寫；MySQL 預設不區分。', 'String comparison is case-sensitive, unlike the MySQL default.'], 'SELECT * FROM customers WHERE LOWER(name) = \'amy lin\';'],
+  ['p', ['=、<、>、BETWEEN、IN', '=, <, >, BETWEEN, IN'], ['字串比較預設區分大小寫，MySQL 預設不區分。執行 SET NAMES utf8mb4 COLLATE utf8mb4_general_ci 後，同一個連線就不區分。', 'String comparison is case-sensitive by default, unlike MySQL. Run SET NAMES utf8mb4 COLLATE utf8mb4_general_ci to make it case-insensitive for the connection.'], 'SET NAMES utf8mb4 COLLATE utf8mb4_general_ci;\nSELECT * FROM customers WHERE name = \'AMY LIN\';'],
   ['y', ['LIKE、REGEXP、RLIKE', 'LIKE, REGEXP, RLIKE'], ['不區分大小寫，加上 BINARY 則區分。', 'Case-insensitive unless you add BINARY.'], 'SELECT name FROM customers WHERE name LIKE BINARY \'A%\';'],
-  ['n', 'COLLATE', ['比較時用 LOWER() 或 BINARY 控制是否區分大小寫。', 'Control case sensitivity with LOWER() or BINARY.'], 'SELECT name FROM customers ORDER BY LOWER(name);', 'alt'],
-  ['n', ['&、|、^、~、<<、>>', '&, |, ^, ~, <<, >>'], ['不支援位元運算。', 'Bitwise operators are not supported.'], 'SELECT 5 & 3, 1 << 2;', 'my'],
+  ['p', 'COLLATE', ['可用於運算式、欄位與資料表。以 _ci 結尾的不區分大小寫，其餘區分；不分辨各語言的排序規則。', 'Works on expressions, columns, and tables. Names ending in _ci ignore case and others do not; language-specific ordering is not distinguished.'], 'SELECT name FROM customers\nWHERE name COLLATE utf8mb4_general_ci = \'AMY LIN\';'],
+  ['y', ['&、|、^、~、<<、>>', '&, |, ^, ~, <<, >>'], ['以 64 位元計算；結果超過 2^53 時回傳字串。', 'Computed in 64 bits; results beyond 2^53 are returned as strings.'], 'SELECT 5 & 3, 5 | 3, 5 ^ 3, 1 << 2;'],
   ['y', ['COUNT、SUM、AVG、MIN、MAX、GROUP_CONCAT', 'COUNT, SUM, AVG, MIN, MAX, GROUP_CONCAT'], ['可加 DISTINCT；GROUP_CONCAT 可加 ORDER BY 與 SEPARATOR。', 'DISTINCT is allowed; GROUP_CONCAT accepts ORDER BY and SEPARATOR.'], 'SELECT city, GROUP_CONCAT(name ORDER BY name SEPARATOR \'; \') AS names\nFROM customers GROUP BY city;'],
-  ['n', ['STDDEV、VARIANCE', 'STDDEV, VARIANCE'], ['可用 AVG 與 SQRT 計算。', 'Compute them with AVG and SQRT.'], 'SELECT SQRT(AVG(total * total) - AVG(total) * AVG(total)) AS stddev\nFROM orders;', 'alt'],
-  ['p', ['字串函式', 'String functions'], ['支援 CONCAT、SUBSTRING、TRIM、REPLACE、LPAD、LOCATE 等；沒有 SUBSTRING_INDEX、FIND_IN_SET、FORMAT、MD5。', 'CONCAT, SUBSTRING, TRIM, REPLACE, LPAD, LOCATE, and others work; SUBSTRING_INDEX, FIND_IN_SET, FORMAT, and MD5 do not.'], 'SELECT UPPER(name), SUBSTRING(email, 1, LOCATE(\'@\', email) - 1) AS account\nFROM customers;'],
-  ['p', ['數值函式', 'Numeric functions'], ['支援 ROUND、FLOOR、CEIL、ABS、MOD、POW、SQRT、RAND 等；沒有 LOG、EXP、PI、SIN。', 'ROUND, FLOOR, CEIL, ABS, MOD, POW, SQRT, RAND, and others work; LOG, EXP, PI, and SIN do not.'], 'SELECT ROUND(12.345, 2), CEIL(1.2), MOD(7, 3), POW(2, 10);'],
-  ['p', ['日期函式、INTERVAL', 'Date functions, INTERVAL'], ['支援 NOW、DATEDIFF、DATE_ADD、DATE_FORMAT、YEAR 等；沒有 TIMESTAMPDIFF、EXTRACT、STR_TO_DATE、LAST_DAY、WEEK。', 'NOW, DATEDIFF, DATE_ADD, DATE_FORMAT, YEAR, and others work; TIMESTAMPDIFF, EXTRACT, STR_TO_DATE, LAST_DAY, and WEEK do not.'], 'SELECT DATE_FORMAT(ordered_at, \'%Y-%m\') AS month, COUNT(*) AS n\nFROM orders\nWHERE ordered_at < NOW() + INTERVAL 1 DAY\nGROUP BY month ORDER BY month;'],
-  ['p', ['JSON 函式、->、->>', 'JSON functions, ->, ->>'], ['支援 JSON_EXTRACT、JSON_UNQUOTE、JSON_LENGTH；沒有 JSON_SET、JSON_OBJECT、JSON_CONTAINS、JSON_TABLE。', 'JSON_EXTRACT, JSON_UNQUOTE, and JSON_LENGTH work; JSON_SET, JSON_OBJECT, JSON_CONTAINS, and JSON_TABLE do not.'], 'SELECT name, profile->>\'$.vip\' AS vip, JSON_LENGTH(profile, \'$.tags\') AS tags\nFROM customers;'],
+  ['y', ['STDDEV、VARIANCE、BIT_OR、JSON_ARRAYAGG', 'STDDEV, VARIANCE, BIT_OR, JSON_ARRAYAGG'], ['另有 STDDEV_SAMP、VAR_SAMP、BIT_AND、BIT_XOR、JSON_OBJECTAGG。', 'STDDEV_SAMP, VAR_SAMP, BIT_AND, BIT_XOR, and JSON_OBJECTAGG also work.'], 'SELECT status, ROUND(STDDEV(total), 2) AS sd, JSON_ARRAYAGG(id) AS ids\nFROM orders GROUP BY status;'],
+  ['p', ['字串函式', 'String functions'], ['常用函式都有，包括 SUBSTRING_INDEX、FIND_IN_SET、FORMAT、MD5、SHA2（只支援 256 位元）、REGEXP_REPLACE；沒有 AES_ENCRYPT、COMPRESS。', 'Common functions work, including SUBSTRING_INDEX, FIND_IN_SET, FORMAT, MD5, SHA2 (256-bit only), and REGEXP_REPLACE; AES_ENCRYPT and COMPRESS do not.'], 'SELECT name, SUBSTRING_INDEX(email, \'@\', 1) AS account, MD5(email) AS hash\nFROM customers;'],
+  ['y', ['數值函式', 'Numeric functions'], ['包括 ROUND、MOD、POW、LOG、EXP、PI、SIN、CONV、CRC32。', 'Includes ROUND, MOD, POW, LOG, EXP, PI, SIN, CONV, and CRC32.'], 'SELECT ROUND(12.345, 2), LOG(2, 8), PI(), SIN(PI() / 2), CONV(\'ff\', 16, 10);'],
+  ['p', ['日期函式、INTERVAL', 'Date functions, INTERVAL'], ['包括 TIMESTAMPDIFF、EXTRACT、STR_TO_DATE、LAST_DAY、WEEK；沒有 CONVERT_TZ。', 'Includes TIMESTAMPDIFF, EXTRACT, STR_TO_DATE, LAST_DAY, and WEEK; CONVERT_TZ is not available.'], 'SELECT EXTRACT(YEAR_MONTH FROM ordered_at) AS month, COUNT(*) AS n\nFROM orders\nWHERE ordered_at < NOW() + INTERVAL 1 DAY\nGROUP BY month ORDER BY month;'],
+  ['p', ['JSON 函式、->、->>', 'JSON functions, ->, ->>'], ['包括 JSON_SET、JSON_OBJECT、JSON_CONTAINS、JSON_SEARCH、MEMBER OF；沒有 JSON_SCHEMA_VALID。', 'Includes JSON_SET, JSON_OBJECT, JSON_CONTAINS, JSON_SEARCH, and MEMBER OF; JSON_SCHEMA_VALID is not available.'], 'SELECT name, profile->>\'$.vip\' AS vip,\n  JSON_CONTAINS(profile, \'"app"\', \'$.tags\') AS has_app\nFROM customers;'],
   ['y', ['CAST、CONVERT', 'CAST, CONVERT'], ['轉換型別。', 'Converts between types.'], 'SELECT CAST(\'42\' AS SIGNED), CONVERT(\'2026-01-02\', DATE);'],
   ['交易、程式與管理', 'Transactions, programs, and administration'],
-  ['n', ['BEGIN、COMMIT、ROLLBACK', 'BEGIN, COMMIT, ROLLBACK'], ['IndexedDB 的交易閒置時會自動提交。每個敘述本身不可分割，請把多列寫入合併成一句。', 'Idle IndexedDB transactions commit automatically. Each statement is atomic, so combine several rows into one.'], 'INSERT INTO customers (name) VALUES (\'Ivy\'), (\'Jack\'), (\'Kate\');', 'alt'],
-  ['n', 'CREATE VIEW', ['請用 WITH，或把查詢存成 Playground 的 .sql 檔。', 'Use WITH, or save the query as a .sql file in the Playground.'], 'WITH paid AS (SELECT * FROM orders WHERE status = \'paid\')\nSELECT COUNT(*) FROM paid;', 'alt'],
-  ['n', 'CREATE TRIGGER', ['更新時間可用 ON UPDATE CURRENT_TIMESTAMP，連鎖刪除可用外來鍵，其他邏輯請寫在程式裡。', 'Use ON UPDATE CURRENT_TIMESTAMP for timestamps and foreign keys for cascades; put other logic in your code.'], 'ALTER TABLE customers ADD COLUMN updated_at DATETIME\n  DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;', 'alt'],
-  ['n', ['CREATE PROCEDURE、FUNCTION、EVENT', 'CREATE PROCEDURE, FUNCTION, EVENT'], ['請在 JavaScript 裡實作。', 'Implement these in JavaScript.'], 'CREATE PROCEDURE p() SELECT 1;', 'my'],
-  ['n', ['PREPARE、EXECUTE', 'PREPARE, EXECUTE'], ['在 JavaScript 以 ? 綁定參數：conn.query(sql, params)。', 'Bind parameters with ? in JavaScript: conn.query(sql, params).'], 'PREPARE s FROM \'SELECT * FROM orders WHERE id = ?\';', 'my'],
-  ['n', ['@變數、@@系統變數', '@variables, @@system variables'], ['請用 WITH 或子查詢保存中間結果。', 'Keep intermediate results in WITH or a subquery.'], 'WITH v AS (SELECT AVG(total) AS a FROM orders)\nSELECT o.id, o.total FROM orders o CROSS JOIN v WHERE o.total > v.a;', 'alt'],
-  ['p', 'SET', ['只支援 FOREIGN_KEY_CHECKS，只影響目前的連線。', 'Only FOREIGN_KEY_CHECKS is supported, and it affects only the current connection.'], 'SET FOREIGN_KEY_CHECKS = 0;'],
-  ['n', 'LAST_INSERT_ID()', ['在 JavaScript 讀取結果的 insertId；在 SQL 裡可查詢最大的主鍵。', 'Read insertId from the result in JavaScript; in SQL, query the largest primary key.'], 'SELECT MAX(id) FROM customers;', 'alt'],
-  ['p', 'SHOW', ['支援 DATABASES、TABLES、COLUMNS、INDEX、CREATE TABLE；沒有 VARIABLES、TABLE STATUS、PROCESSLIST、WARNINGS。', 'DATABASES, TABLES, COLUMNS, INDEX, and CREATE TABLE work; VARIABLES, TABLE STATUS, PROCESSLIST, and WARNINGS do not.'], 'SHOW TABLES;\nSHOW CREATE TABLE orders;'],
-  ['n', 'information_schema', ['請用 SHOW 與 DESCRIBE。', 'Use SHOW and DESCRIBE.'], 'SHOW TABLES;\nDESCRIBE customers;', 'alt'],
-  ['p', ['DESCRIBE、EXPLAIN', 'DESCRIBE, EXPLAIN'], ['EXPLAIN 顯示使用的索引；沒有 EXPLAIN ANALYZE。', 'EXPLAIN shows the index used; EXPLAIN ANALYZE is not available.'], 'DESCRIBE orders;\nEXPLAIN SELECT * FROM orders WHERE id > 100;'],
-  ['n', 'LOCK TABLES', ['寫入會自動排隊，不需要手動鎖定。', 'Writes are queued automatically, so manual locking is unnecessary.'], 'LOCK TABLES orders WRITE;', 'my'],
+  ['p', ['BEGIN、COMMIT、ROLLBACK、SAVEPOINT', 'BEGIN, COMMIT, ROLLBACK, SAVEPOINT'], ['ROLLBACK 會復原全部變更，其他連線要等交易結束才能寫入同一張資料表。但其他連線讀得到尚未提交的內容，而且交易中途關閉分頁時，已執行的變更會留下。BEGIN 與 COMMIT 要在同一次執行裡。', 'ROLLBACK undoes every change, and other connections wait to write to the same table. However, other connections can read uncommitted data, and changes already made remain if the tab closes mid-transaction. Run BEGIN and COMMIT together.'], 'BEGIN;\nUPDATE orders SET total = 0;\nROLLBACK;\nSELECT SUM(total) FROM orders;'],
+  ['p', 'CREATE VIEW', ['可以像資料表一樣查詢，但只能讀取，不能透過檢視表修改資料。', 'Query it like a table. Views are read-only; you cannot change data through them.'], 'CREATE OR REPLACE VIEW paid_orders AS\n  SELECT * FROM orders WHERE status = \'paid\';\nSELECT COUNT(*) FROM paid_orders;'],
+  ['p', 'CREATE TRIGGER', ['支援 BEFORE、AFTER 與 NEW、OLD、SIGNAL。只有透過本工具寫入時才會執行，也不能使用其他資料庫的資料表。', 'BEFORE, AFTER, NEW, OLD, and SIGNAL work. Triggers only run for writes made through this tool and cannot use tables of other databases.'], 'CREATE TRIGGER trim_name BEFORE INSERT ON customers\nFOR EACH ROW SET NEW.name = TRIM(NEW.name);\nINSERT INTO customers (name) VALUES (\'  Ivy  \');\nSELECT name FROM customers ORDER BY id DESC LIMIT 1;'],
+  ['y', ['CREATE PROCEDURE、CALL', 'CREATE PROCEDURE, CALL'], ['支援 IN、OUT、INOUT 參數，以及 IF、CASE、LOOP、WHILE、REPEAT、CURSOR、HANDLER。可搭配 DELIMITER，也可以省略。', 'IN, OUT, and INOUT parameters work, as do IF, CASE, LOOP, WHILE, REPEAT, CURSOR, and HANDLER. DELIMITER is accepted but optional.'], 'CREATE PROCEDURE top_orders(IN n INT)\nBEGIN\n  SELECT id, total FROM orders ORDER BY total DESC LIMIT n;\nEND;\nCALL top_orders(3);'],
+  ['p', 'CREATE FUNCTION', ['只能使用運算式與流程控制，不能讀寫資料表；需要時請改用 PROCEDURE。', 'Can only use expressions and flow control, not read or write tables; use a PROCEDURE for that.'], 'CREATE FUNCTION with_tax(x DECIMAL(10,2)) RETURNS DECIMAL(10,2)\nRETURN x * 1.05;\nSELECT id, with_tax(total) FROM orders;'],
+  ['n', 'CREATE EVENT', ['關閉網頁後沒有程式可以執行排程。請在頁面開啟時用 JavaScript 的 setInterval 執行。', 'Nothing can run a schedule once the page is closed. Use setInterval in JavaScript while the page is open.'], 'CREATE EVENT e ON SCHEDULE EVERY 1 DAY DO DELETE FROM orders;', 'my'],
+  ['y', ['PREPARE、EXECUTE', 'PREPARE, EXECUTE'], ['參數以 USING @變數 傳入。在 JavaScript 可直接用 conn.query(sql, params)。', 'Pass parameters with USING @variable. In JavaScript, use conn.query(sql, params) directly.'], 'PREPARE s FROM \'SELECT * FROM orders WHERE id = ?\';\nSET @id = 1;\nEXECUTE s USING @id;\nDEALLOCATE PREPARE s;'],
+  ['p', ['@變數、@@系統變數', '@variables, @@system variables'], ['使用者變數可用 SET、SELECT … INTO 或 := 設定，連線結束後消失。系統變數只有少數幾個，見 SHOW VARIABLES。', 'Set user variables with SET, SELECT … INTO, or :=; they last until the connection ends. Only a few system variables exist; see SHOW VARIABLES.'], 'SELECT AVG(total) INTO @avg FROM orders;\nSELECT id, total FROM orders WHERE total > @avg;'],
+  ['p', 'SET', ['FOREIGN_KEY_CHECKS、AUTOCOMMIT 與 NAMES … COLLATE 有作用；SQL_MODE、TIME_ZONE 等可以設定但不影響行為。不支援 SET GLOBAL。', 'FOREIGN_KEY_CHECKS, AUTOCOMMIT, and NAMES … COLLATE take effect; SQL_MODE, TIME_ZONE, and others can be set but change nothing. SET GLOBAL is not supported.'], 'SET FOREIGN_KEY_CHECKS = 0;'],
+  ['y', ['LAST_INSERT_ID()、ROW_COUNT()', 'LAST_INSERT_ID(), ROW_COUNT()'], ['同一個連線最近一次新增的編號與影響的列數。', 'The latest generated ID and affected row count of the same connection.'], 'INSERT INTO customers (name) VALUES (\'Ivy\');\nSELECT LAST_INSERT_ID(), ROW_COUNT();'],
+  ['p', 'SHOW', ['支援 DATABASES、TABLES、COLUMNS、INDEX、CREATE …、TRIGGERS、PROCEDURE STATUS、TABLE STATUS、VARIABLES、WARNINGS、PROCESSLIST；沒有 GRANTS 與 ENGINE STATUS。', 'DATABASES, TABLES, COLUMNS, INDEX, CREATE …, TRIGGERS, PROCEDURE STATUS, TABLE STATUS, VARIABLES, WARNINGS, and PROCESSLIST work; GRANTS and ENGINE STATUS do not.'], 'SHOW FULL TABLES;\nSHOW CREATE TABLE orders;\nSHOW TABLE STATUS;'],
+  ['p', 'information_schema', ['有 TABLES、COLUMNS、STATISTICS、VIEWS、TRIGGERS、ROUTINES 等 11 張表，只包含主要欄位。', 'Has 11 tables, including TABLES, COLUMNS, STATISTICS, VIEWS, TRIGGERS, and ROUTINES, with the main columns only.'], 'SELECT table_name, table_rows FROM information_schema.tables\nWHERE table_schema = \'demo_shop\';'],
+  ['y', ['DESCRIBE、EXPLAIN、EXPLAIN ANALYZE', 'DESCRIBE, EXPLAIN, EXPLAIN ANALYZE'], ['EXPLAIN 顯示使用的索引；ANALYZE 會實際執行並顯示時間。欄位比 MySQL 少。', 'EXPLAIN shows the index used; ANALYZE runs the query and shows the time. There are fewer columns than in MySQL.'], 'DESCRIBE orders;\nEXPLAIN ANALYZE SELECT * FROM orders WHERE id > 1;'],
+  ['y', ['LOCK TABLES、UNLOCK TABLES', 'LOCK TABLES, UNLOCK TABLES'], ['對其他分頁也有效。等待超過 10 秒會失敗。', 'Also applies to other tabs. Waiting longer than 10 seconds fails.'], 'LOCK TABLES orders WRITE;\nUPDATE orders SET total = total + 1;\nUNLOCK TABLES;'],
   ['n', ['CREATE USER、GRANT', 'CREATE USER, GRANT'], ['沒有使用者與權限，能開啟網頁的人就能存取全部資料。', 'There are no users or privileges; anyone who can open the page can access all data.'], 'GRANT SELECT ON demo_shop.* TO \'reader\';', 'my'],
-  ['n', ['OPTIMIZE、ANALYZE、CHECK TABLE', 'OPTIMIZE, ANALYZE, CHECK TABLE'], ['儲存空間由瀏覽器管理。', 'The browser manages storage.'], 'OPTIMIZE TABLE orders;', 'my'],
+  ['p', ['CHECK TABLE、OPTIMIZE、ANALYZE', 'CHECK TABLE, OPTIMIZE, ANALYZE'], ['CHECK TABLE 會重新檢查型別、CHECK 與外來鍵。儲存空間由瀏覽器管理，另外兩個可以執行但沒有作用。', 'CHECK TABLE rechecks types, CHECK constraints, and foreign keys. The browser manages storage, so the other two run but do nothing.'], 'CHECK TABLE orders;'],
 ];
 const supText = x => typeof x === 'string' ? x : x[lang === 'en' ? 1 : 0];
 async function copyText(text, host) {

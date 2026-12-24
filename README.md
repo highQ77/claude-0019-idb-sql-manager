@@ -90,26 +90,31 @@ await conn.query('INSERT INTO users SET ?', [[
 | `conn.query(sql, params?)`                      | 執行一個敘述，回傳 `[rows, fields]`；`conn.execute()` 相同 |
 | `conn.run(sql, params?)`                        | 依序執行以分號隔開的多個敘述                               |
 | `conn.describe(table)`                          | 取得欄位與索引資訊                                         |
-| `conn.end()`                                    | 等待執行中的敘述完成後關閉連線                             |
+| `conn.inTransaction`                            | 是否有尚未提交的交易                                       |
+| `conn.programs()`                               | 取得檢視表、程序、函式與觸發程序的建立語法                 |
+| `conn.end()`                                    | 等待執行中的敘述完成後關閉連線，未提交的交易會復原         |
 
 ## 支援的 SQL
 
-- **查詢**：`SELECT`、`JOIN`（含 `USING`、`NATURAL`）、`GROUP BY`、`HAVING`、`ORDER BY`、`LIMIT`、`UNION`／`INTERSECT`／`EXCEPT`、`WITH`（含 `RECURSIVE`）、視窗函式、子查詢（含相關子查詢與 `FROM` 子查詢）、`EXPLAIN`
-- **寫入**：`INSERT`（含 `IGNORE`、`ON DUPLICATE KEY UPDATE`、`INSERT ... SELECT`）、`REPLACE`、`UPDATE`、`DELETE`、`TRUNCATE`
-- **結構**：`CREATE`／`ALTER`／`DROP TABLE`、`CREATE`／`DROP INDEX`、`CREATE`／`DROP DATABASE`、`USE`、`SHOW`、`DESCRIBE`
+- **查詢**：`SELECT`、`JOIN`（含 `USING`、`NATURAL`、`LATERAL`）、`GROUP BY`（含 `WITH ROLLUP`）、`HAVING`、`ORDER BY`、`LIMIT`、`UNION`／`INTERSECT`／`EXCEPT`、`WITH`（含 `RECURSIVE`）、視窗函式、子查詢（含相關子查詢、`FROM` 子查詢與 `ANY`／`ALL`）、`JSON_TABLE`、`資料庫.資料表`、`EXPLAIN`
+- **寫入**：`INSERT`（含 `IGNORE`、`ON DUPLICATE KEY UPDATE`、`INSERT ... SELECT`）、`REPLACE`、`UPDATE`、`DELETE`（含多表）、`TRUNCATE`
+- **結構**：`CREATE`／`ALTER`／`DROP TABLE`、`CREATE`／`DROP INDEX`、`CREATE`／`DROP DATABASE`、`USE`、`SHOW`、`DESCRIBE`、`information_schema`、產生欄位、運算式索引、`FULLTEXT`、暫存表
+- **交易與程式**：`BEGIN`／`COMMIT`／`ROLLBACK`／`SAVEPOINT`、`LOCK TABLES`、檢視表、觸發程序、預存程序、函式、`PREPARE`、`@變數`
 - **條件約束**：`PRIMARY KEY`、`UNIQUE`、`NOT NULL`、`CHECK`、`FOREIGN KEY`（含 `CASCADE`、`SET NULL`）
 
 型別、函式與錯誤代碼的完整清單見 [help.html](help.html)（[English](help.en.html)）。
 
 ## 使用前須知
 
-- **交易**：每個敘述各自是一個不可分割的交易，不支援 `BEGIN`／`COMMIT`。
-- **字串比較**：`=` 區分大小寫，`LIKE` 不區分。
-- **外來鍵與 CHECK**：由函式庫在寫入時檢查。其他程式以原生 IndexedDB API 寫入時不受保護。
-- **不支援**：檢視表、觸發程序、預存程序、多表 `UPDATE`／`DELETE`、跨資料庫查詢。
+- **交易**：每個敘述本身不可分割。`BEGIN`／`COMMIT` 以復原紀錄與資料表鎖定實作：其他連線讀得到尚未提交的內容，交易進行中關閉分頁時，已執行的變更會留下。
+- **字串比較**：`=` 區分大小寫，`LIKE` 不區分。可用 `COLLATE` 改變。
+- **整數**：BIGINT 只能到 ±(2^53 − 1)，超過時拒絕寫入。
+- **外來鍵、CHECK 與觸發程序**：由函式庫在寫入時處理。其他程式以原生 IndexedDB API 寫入時不會執行。
+- **檢視表與函式**：檢視表只能讀取；`CREATE FUNCTION` 只能使用運算式與流程控制，不能讀寫資料表。
+- **不支援**：使用者與權限、`EVENT`、`LOAD DATA`／`INTO OUTFILE`、`SPATIAL` 索引。
 - **版本號**：變更資料表結構會讓 IndexedDB 版本號加 1。若你的程式以固定版本號開啟同一個資料庫，可能因此出現 `VersionError`。
 - **既有的 object store**：可以直接查詢，但沒有欄位定義，欄位由資料推斷，寫入時也不檢查型別。
-- **備份**：二進位值（Blob、ArrayBuffer）無法匯出，會變成 NULL。
+- **備份**：二進位值（Blob、ArrayBuffer）只能以 SQL 格式匯出，在 JSON 與 CSV 會變成 NULL。
 
 ## 瀏覽器需求
 
