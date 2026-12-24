@@ -23,6 +23,7 @@ pre{background:var(--panel);border:1px solid var(--line2);border-radius:6px;padd
 .w{overflow-x:auto;border:1px solid var(--line);border-radius:6px;margin:14px 0}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--line2);padding:7px 12px;text-align:left;vertical-align:top}tbody tr:last-child>*{border-bottom:0}td[rowspan]{border-right:1px solid var(--line2)}th{background:var(--panel);color:var(--mut);font-size:13px;font-weight:600;white-space:nowrap}
 .note{background:var(--info);border:1px solid var(--infol);border-radius:6px;padding:10px 16px;margin:14px 0}
 h3 code{font-size:14px}
+.k{color:var(--sk);font-weight:600}.s{color:var(--ss)}.m{color:var(--sn)}.f{color:var(--sf)}.x{color:var(--sc);font-style:italic}
 @media(max-width:760px){body{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px 16px 60px}}
 </style>
 <script>
@@ -449,5 +450,36 @@ INSERT INTO keyvaluepairs (_key, _value) VALUES ('lang', 'zh-TW');</pre>
 <tr><td>Not supported</td><td>Users and privileges, <code>EVENT</code>, <code>LOAD DATA</code>, <code>INTO OUTFILE</code>, <code>SPATIAL</code> indexes, <code>UPDATE IGNORE</code>, changing data through a view</td></tr>
 </tbody></table></div>
 </main>
+<script>
+// 程式碼高亮（help 與 help.en 相同，修改時要一起改）。只加上顏色，不改變文字，複製的內容不受影響
+{
+  const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  const tag = (c, s) => c ? `<span class="${c}">${esc(s)}</span>` : esc(s);
+  /** rules：[正規表示式, 類別或回傳 HTML 的函式]，依序比對 */
+  const paint = (src, rules) => {
+    const re = new RegExp(rules.map(r => `(${r[0].source})`).join('|'), 'g'); let out = '', at = 0;
+    for (const m of src.matchAll(re)) {
+      const how = rules[m.slice(1).findIndex(g => g !== undefined)][1];
+      out += esc(src.slice(at, m.index)) + (typeof how === 'function' ? how(m[0]) : tag(how, m[0])); at = m.index + m[0].length;
+    }
+    return out + esc(src.slice(at));
+  };
+  // 手冊的 SQL 關鍵字、型別與函式一律大寫，名稱一律小寫
+  const sql = s => paint(s, [
+    [/--(?=\s)[^\n]*|\/\*[^]*?\*\//, 'x'], [/'(?:[^'\\]|\\[^]|'')*'|"(?:[^"\\]|\\[^])*"/, 's'],
+    [/\b(?:(?:VAR)?CHAR|DECIMAL|ENUM|SET)(?=\()/, 'k'], [/\b[A-Z][A-Z0-9_]+(?=\()/, 'f'], [/\b[A-Z][A-Z0-9_]+\b/, 'k'], [/\b\d+(?:\.\d+)?\b/, 'm'],
+  ]);
+  const str = s => /^.\s*(?:SELECT|INSERT|UPDATE|DELETE|CREATE)\s/.test(s) ? tag('s', s[0]) + sql(s.slice(1, -1)) + tag('s', s.at(-1)) : tag('s', s);
+  const js = s => paint(s, [
+    [/\/\/[^\n]*/, 'x'], [/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`[^`]*`/, str],
+    [/\b(?:await|catch|const|false|from|if|import|instanceof|let|new|null|return|true|try)\b/, 'k'], [/\b[A-Za-z_]\w*(?=\()/, 'f'], [/\b\d+\b/, 'm'],
+  ]);
+  const html = s => paint(s, [[/<\/?\w+[^>]*>/, t => paint(t, [[/"[^"]*"/, 's'], [/<\/?\w+|>/, 'k']])], [/[^<]+/, js]]);
+  for (const p of document.querySelectorAll('pre')) {
+    const s = p.textContent;
+    p.innerHTML = (p.hasAttribute('data-sql') || /^[A-Z]{2,}\s/.test(s) ? sql : s.startsWith('<') ? html : js)(s);
+  }
+}
+</script>
 </body>
 </html>
