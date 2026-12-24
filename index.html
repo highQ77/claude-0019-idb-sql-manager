@@ -121,7 +121,7 @@ body.pgo{grid-template-columns:248px minmax(0,1fr) var(--pgw,460px)}
 #sup td:nth-child(n+2){white-space:nowrap}.st-y{color:var(--okf)}.st-p{color:var(--sn)}.st-n{color:var(--red)}
 .why{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
 #suptip{color:var(--fg);position:fixed;z-index:16;width:min(420px,calc(100vw - 16px));max-height:min(380px,calc(100vh - 16px));overflow:auto;white-space:normal;padding:10px 14px 12px;background:var(--bg);border:1px solid var(--ctl);border-radius:6px;box-shadow:0 8px 28px #0004;cursor:auto}
-#suptip p{margin:0}#suptip .row{justify-content:space-between;margin:8px 0 6px}#suptip button.b{padding:2px 10px;font-size:12px}#suptip pre{margin:0;padding:8px 10px;background:var(--panel);border:1px solid var(--line2);border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+#suptip.pass{pointer-events:none}#suptip p{margin:0}#suptip .row{justify-content:space-between;margin:8px 0 6px}#suptip button.b{padding:2px 10px;font-size:12px}#suptip pre{margin:0;padding:8px 10px;background:var(--panel);border:1px solid var(--line2);border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 </style>
 <script>
 // 主題選擇存在 localStorage；沒選過或選「跟隨系統」時，依系統設定使用淺色或深色
@@ -1410,7 +1410,7 @@ function supTip(btn, [state, syntax, desc, sql, kind], why) {
   clearTimeout(sup.timer); if (sup.btn === btn) return;
   supTipHide();
   const copy = h('button', { type: 'button', className: 'b', onclick: async () => { copy.textContent = await copyText(sql, tip) ? $t`已複製` : $t`複製失敗`; setTimeout(() => { copy.textContent = $t`複製`; }, 1500); } }, $t`複製`);
-  const tip = h('div', { id: 'suptip', role: 'group', 'aria-label': supText(syntax), onmouseenter: () => clearTimeout(sup.timer), onmouseleave: supTipLater },
+  const tip = h('div', { id: 'suptip', className: why ? 'pass' : '', role: 'group', 'aria-label': supText(syntax), onmouseenter: () => clearTimeout(sup.timer), onmouseleave: supTipLater },
     why && h('b', { className: 'st-' + state }, btn.textContent), h('p', {}, supText(desc)), !why && h('div', { className: 'row' }, h('b', {}, kind === 'alt' ? $t`替代寫法` : kind === 'my' ? $t`MySQL 語法（此處無法執行）` : $t`範例`), copy), !why && code(sql));
   btn.after(tip); btn.setAttribute('aria-expanded', 'true'); Object.assign(sup, { tip, btn }); // 放在按鈕後面，按 Tab 就能移到「複製」
   const b = btn.getBoundingClientRect(), r = tip.getBoundingClientRect();
@@ -1432,9 +1432,9 @@ function supBuild() {
   let group;
   const rows = SUPPORT.map(x => {
     if (x.length === 2) { group = { tr: h('tr', {}, h('th', { colSpan: 3, scope: 'colgroup' }, supText(x))), n: 0 }; return { group, head: true }; }
-    const btn = h('button', { type: 'button', className: 'lk', 'aria-expanded': 'false', 'aria-label': `${$t`查看`} ${supText(x[1])}`, onmouseenter: () => supTip(btn, x), onmouseleave: supTipLater, onfocus: () => supTip(btn, x), onclick: () => supTip(btn, x) }, $t`查看`);
+    const btn = h('button', { type: 'button', className: 'lk', 'aria-expanded': 'false', 'aria-label': `${$t`查看`} ${supText(x[1])}`, onmousemove: () => supTip(btn, x), onmouseleave: supTipLater, onfocus: () => supTip(btn, x), onclick: () => supTip(btn, x) }, $t`查看`);
     const td = h('td', { onfocusout: e => { if (e.relatedTarget && !td.contains(e.relatedTarget)) supTipHide(); } }, btn);
-    const why = x[0] !== 'y' && h('button', { type: 'button', className: 'why', 'aria-expanded': 'false', onmouseenter: () => supTip(why, x, true), onmouseleave: supTipLater, onfocus: () => supTip(why, x, true), onclick: () => supTip(why, x, true) }, ST[x[0]]);
+    const why = x[0] !== 'y' && h('button', { type: 'button', className: 'why', 'aria-expanded': 'false', onmousemove: () => supTip(why, x, true), onmouseleave: supTipLater, onfocus: () => supTip(why, x, true), onclick: () => supTip(why, x, true) }, ST[x[0]]);
     return { x, group, tr: h('tr', {}, h('td', { className: 'mono' }, supText(x[1])), h('td', { className: 'st-' + x[0], onfocusout: () => { if (sup.btn === why) supTipHide(); } }, why || ST[x[0]]), td), text: [x[1], x[2], x[3]].flat().join(' ').toLowerCase() };
   });
   body.append(...rows.map(r => r.head ? r.group.tr : r.tr));
