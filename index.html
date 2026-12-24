@@ -17,7 +17,7 @@ a,.lk{color:var(--link);text-decoration:none;background:none;border:0;padding:0;
 a:hover,.lk:hover{text-decoration:underline;text-underline-offset:3px}.dg{color:var(--red)}
 :focus-visible{outline:2px solid var(--link);outline-offset:1px}
 code,pre,textarea,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
-input[type=checkbox]{accent-color:var(--link);margin:0;vertical-align:-2px}
+input[type=checkbox]{accent-color:var(--link);width:13px;height:13px;margin:0;vertical-align:middle;position:relative;top:-1px}
 /* 圖示：以 mask 上色，顏色跟著文字 */
 .key,nav h1 a::before,.tw::before,#tree .tw+a::before,#tree ul ul li:not(:first-child) a::before{content:"";display:inline-block;flex:none;width:14px;height:14px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
 :root{--db:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cellipse cx='8' cy='3.6' rx='5.3' ry='2.1'/%3E%3Cpath d='M2.7 3.6v8.8c0 1.2 2.4 2.1 5.3 2.1s5.3-.9 5.3-2.1V3.6M2.7 8c0 1.2 2.4 2.1 5.3 2.1s5.3-.9 5.3-2.1'/%3E%3C/svg%3E");--tb:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3'%3E%3Crect x='2' y='2.8' width='12' height='10.4' rx='1.4'/%3E%3Cpath d='M2 6.4h12M6.4 6.4v6.8'/%3E%3C/svg%3E");--ch:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 4l4 4-4 4'/%3E%3C/svg%3E");--ky:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='5' cy='8' r='2.9'/%3E%3Cpath d='M8 8h6.2v2.6M11.4 8v2'/%3E%3C/svg%3E")}
@@ -322,11 +322,10 @@ const EN = {
   '說明': 'Help',
   '篩選資料表': 'Filter tables',
   'IndexedDB 使用容量': 'IndexedDB storage used',
-  '此來源的儲存空間用量': 'Storage used by this origin',
+  '資料大小（估算）': 'Data size (estimated)',
   '配額 {0}': 'Quota {0}',
   '瀏覽器提供的估計值。刪除資料後，可能要過一段時間才會下降。': 'An estimate provided by the browser. After deleting data, it may take a while to go down.',
-  '瀏覽器只提供整個來源的用量，除了 IndexedDB 也包含快取等資料。': 'The browser only reports usage for the whole origin, which also includes caches and other data.',
-  '無法取得儲存空間用量（需要 HTTPS 或 localhost）。': 'Storage usage is unavailable (HTTPS or localhost is required).',
+  '由本工具讀取所有 IndexedDB 資料估算，不等於實際占用的磁碟空間。此瀏覽器回報的用量在刪除資料後不會立即更新，因此不採用。': 'Estimated by this tool by reading all IndexedDB data; it is not the actual disk space used. The usage this browser reports is not updated promptly after data is deleted, so it is not shown.',
   // Playground
   '開啟 .sql': 'Open .sql',
   '關閉面板': 'Close panel',
@@ -1063,17 +1062,30 @@ function pgFlush() {
   clearTimeout(pg.timer);
   return pg.busy = pg.busy.then(async () => {
     for (let f, again = true; (f = pg.files?.find(f => f.dirty));) {
-      f.dirty = false;
+      f.dirty = false; f.saving = true;
       try { await (await pgConn()).query('REPLACE INTO files (id, name, db, content, updated_at) VALUES (?, ?, ?, ?, NOW())', [f.id, f.name, f.db, f.content]); }
       catch (e) {
         f.dirty = true; pg.conn = null;
         if (e.code === 'ER_BAD_DB_ERROR' && again) { again = false; for (const x of pg.files) x.dirty = true; continue; } // 資料庫被刪除：重建並寫回所有開啟的檔案
         pgSay($t`儲存失敗：${errText(e)}`, true); return false;
-      }
+      } finally { f.saving = false; }
     }
+    pgDraft();
     if (pg.files?.length) pgSay($t`已儲存`);
     return true;
   });
+}
+/**
+ * 把還沒存進 IndexedDB 的內容同步寫入 localStorage，下次開啟時由 pgRestore 補回。
+ * 離開頁面時不能開始寫 IndexedDB：Safari 會凍結寫到一半的頁面，資料庫一直鎖著，下一頁就讀不到。
+ */
+function pgDraft() {
+  const list = (pg.files || []).filter(f => f.dirty || f.saving).map(({ id, name, db, content }) => ({ id, name, db, content }));
+  try { if (list.length) localStorage.setItem('idbviewer.pgdraft', JSON.stringify(list)); else if (pg.files) localStorage.removeItem('idbviewer.pgdraft'); return true; } catch { return false; }
+}
+function pgRestore() {
+  for (const d of store.get('pgdraft', [])) { const f = pg.files.find(f => f.id === d.id); if (f) Object.assign(f, d, { dirty: true }); }
+  if (pg.files.some(f => f.dirty)) pg.timer = setTimeout(pgFlush, 400);
 }
 function pgTouch(f) { f.dirty = true; pgSay($t`儲存中…`); clearTimeout(pg.timer); pg.timer = setTimeout(() => pgFlush().then(usage), 400); }
 function pgName(want, self) { // 補上 .sql 並避免重名
@@ -1139,6 +1151,7 @@ async function pgToggle(on) {
   pg.files = [];
   try {
     pg.files = (await (await pgConn()).query('SELECT id, name, db, content FROM files ORDER BY id'))[0].map(f => ({ ...f, dirty: false, res: h('div') }));
+    pgRestore();
     if (pg.files.length) pgPick(pg.files.find(f => f.id === store.get('pgcur', null)) || pg.files[0]); else await pgAdd();
   } catch (e) { pg.files = null; pg.conn = null; $('#pgb').replaceChildren(say($t`無法讀取 Playground：${errText(e)}`, 'err')); }
 }
@@ -1158,19 +1171,72 @@ function pgInit() {
   $('#pg').append(grip, h('header', {}, h('b', {}, 'SQL Playground'), B('+ ' + $t`新增`, () => pg.files && pgAdd()), B($t`開啟 .sql`, () => file.click()), file, h('button', { type: 'button', className: 'lk', 'aria-label': $t`關閉面板`, title: $t`關閉面板`, onclick: () => { pgToggle(false); $('#pgo').focus(); } }, '✕')), h('div', { id: 'pgt' }), h('div', { id: 'pgb' }));
   pgWidth(store.get('pgw', 460));
   $('#pgo').onclick = () => pgToggle($('#pg').hidden);
-  addEventListener('pagehide', pgFlush);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pgFlush(); });
+  const leave = () => { if (pgDraft()) return; pgFlush(); }; // 草稿放不下（內容過大）時才直接寫入
+  addEventListener('pagehide', () => { clearTimeout(pg.timer); leave(); });
+  addEventListener('pageshow', e => { if (e.persisted && pg.files?.some(f => f.dirty)) pgFlush(); }); // 從上一頁快取回來時補存
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
   if (store.get('pg', false)) pgToggle(true);
 }
 
 /* ── 儲存空間用量 ── */
 const bytes = n => { let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return `${n.toLocaleString(undefined, { maximumFractionDigits: i ? 1 : 0 })} ${['B', 'KB', 'MB', 'GB', 'TB'][i]}`; };
-async function usage() {
-  const el = $('#use'), e = await navigator.storage?.estimate?.().catch(() => null);
-  if (!e) { el.replaceChildren(h('span', { className: 'mut' }, $t`無法取得儲存空間用量（需要 HTTPS 或 localhost）。`)); return; }
-  const d = e.usageDetails, used = lastUsed = d ? d.indexedDB ?? 0 : e.usage, label = d ? $t`IndexedDB 使用容量` : $t`此來源的儲存空間用量`; // 只有 Chromium 會列出 IndexedDB 的部分
-  el.title = $t`瀏覽器提供的估計值。刪除資料後，可能要過一段時間才會下降。` + (d ? '' : '\n' + $t`瀏覽器只提供整個來源的用量，除了 IndexedDB 也包含快取等資料。`);
-  el.replaceChildren(label, lang === 'en' ? ': ' : '：', h('b', {}, bytes(used)), h('meter', { min: 0, max: e.quota || 1, value: used, 'aria-label': label }), h('span', { className: 'mut' }, $t`配額 ${bytes(e.quota)}`));
+/** 估算一個值的大小。資料來自結構化複製，可能有循環參照 */
+function sizeOf(v, seen = new Set()) {
+  if (typeof v === 'string') return /[^\x00-\xff]/.test(v) ? v.length * 2 : v.length;
+  if (typeof v !== 'object' || v === null) return typeof v === 'number' || typeof v === 'bigint' ? 8 : 1;
+  if (v instanceof Blob) return v.size;
+  if (v instanceof ArrayBuffer || ArrayBuffer.isView(v)) return v.byteLength;
+  if (v instanceof Date) return 8;
+  if (seen.has(v)) return 0;
+  seen.add(v);
+  let n = 0;
+  if (v instanceof Map || v instanceof Set) { for (const x of v) n += sizeOf(x, seen); return n; }
+  if (Array.isArray(v)) { for (const x of v) n += sizeOf(x, seen); return n; }
+  for (const k in v) n += sizeOf(k) + sizeOf(v[k], seen);
+  return n;
+}
+/** 讀取一個資料庫的所有資料並加總大小 */
+const dbSize = name => new Promise(resolve => {
+  const q = indexedDB.open(name); let n = 0;
+  q.onupgradeneeded = () => q.transaction.abort(); // 剛被刪除的資料庫，不要重新建立
+  q.onerror = e => { e.preventDefault(); resolve(0); };
+  q.onsuccess = () => {
+    const db = q.result, names = [...db.objectStoreNames], end = () => { db.close(); resolve(n); };
+    if (!names.length) return end();
+    const tx = db.transaction(names);
+    db.onversionchange = () => { try { tx.abort(); } catch { /* 已經結束 */ } db.close(); }; // 讓路給刪除或結構變更
+    tx.oncomplete = tx.onabort = end;
+    for (const t of names) {
+      const s = tx.objectStore(t);
+      s.openCursor().onsuccess = e => { const c = e.target.result; if (!c) return; n += sizeOf(c.value) + (s.keyPath === null ? sizeOf(c.key) : 0); c.continue(); };
+    }
+  };
+});
+const scan = { busy: null, more: false, at: 0, ms: 0, size: null, timer: 0 };
+/** 所有資料庫的資料大小。資料多、讀取慢時降低重算頻率；now 為 true 時一定重算 */
+async function dataSize(now) {
+  if (scan.busy) { scan.more ||= now; return scan.busy; }
+  const rest = scan.at + scan.ms * 20 - performance.now();
+  if (!now && scan.size !== null && scan.ms > 100 && rest > 0) { scan.timer ||= setTimeout(() => { scan.timer = 0; usage(); }, rest); return scan.size; }
+  scan.busy = (async () => {
+    let n;
+    do {
+      scan.more = false; n = 0; const t = performance.now();
+      for (const d of await indexedDB.databases()) if (d.name !== TMPDB) n += await dbSize(d.name);
+      scan.at = performance.now(); scan.ms = scan.at - t;
+    } while (scan.more);
+    return scan.size = n;
+  })();
+  try { return await scan.busy; } finally { scan.busy = null; }
+}
+/** 更新用量顯示。Chromium 會回報 IndexedDB 的用量；Safari 回報的數字在刪除後不會下降，Firefox 只有整個來源的總量，因此改為自行估算 */
+async function usage(now = false) {
+  const el = $('#use'), e = await navigator.storage?.estimate?.().catch(() => null), d = e?.usageDetails;
+  const used = d ? d.indexedDB ?? 0 : await dataSize(now).catch(() => null), label = d ? $t`IndexedDB 使用容量` : $t`資料大小（估算）`;
+  if (used === null) { el.replaceChildren(); return; }
+  lastUsed = used;
+  el.title = d ? $t`瀏覽器提供的估計值。刪除資料後，可能要過一段時間才會下降。` : $t`由本工具讀取所有 IndexedDB 資料估算，不等於實際占用的磁碟空間。此瀏覽器回報的用量在刪除資料後不會立即更新，因此不採用。`;
+  el.replaceChildren(label, lang === 'en' ? ': ' : '：', h('b', {}, bytes(used)), ...(e ? [h('meter', { min: 0, max: e.quota || 1, value: used, 'aria-label': label }), h('span', { className: 'mut' }, $t`配額 ${bytes(e.quota)}`)] : []));
 }
 
 /**
@@ -1179,14 +1245,16 @@ async function usage() {
  */
 let reclaiming = false, again = false, lastUsed = Infinity;
 async function reclaim(list) {
+  const before = lastUsed;
   if (!list.some(r => /^(?:\s+|--.*|#.*|\/\*[\s\S]*?\*\/)*(?:drop|truncate|alter\b[\s\S]*\bdrop)\b/i.test(r.sql))) return;
+  if (!(await navigator.storage?.estimate?.().catch(() => null))?.usageDetails) return usage(true); // 其他瀏覽器是自行估算，重算即可
   if (reclaiming) { again = true; return; }
   reclaiming = true;
-  const before = lastUsed, wait = ms => new Promise(r => setTimeout(r, ms)), done = q => new Promise(r => { q.onsuccess = () => { q.result?.close?.(); r(); }; q.onerror = r; });
+  const wait = ms => new Promise(r => setTimeout(r, ms)), done = q => new Promise(r => { q.onsuccess = () => { q.result?.close?.(); r(); }; q.onerror = r; });
   for (let i = 0; i < 2 || i < 6 && lastUsed >= before; i++) { // 至少兩次，最多到用量低於刪除前為止
     if (again) { again = false; i = 0; }
     await wait(500);
-    if ((await navigator.storage?.estimate?.().catch(() => null))?.usageDetails) { await done(indexedDB.open(TMPDB)); await done(indexedDB.deleteDatabase(TMPDB)); }
+    await done(indexedDB.open(TMPDB)); await done(indexedDB.deleteDatabase(TMPDB));
     await wait(300); await usage();
   }
   reclaiming = false;
