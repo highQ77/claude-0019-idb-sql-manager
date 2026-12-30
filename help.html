@@ -11,6 +11,7 @@
 :root[data-theme=sepia]{color-scheme:light;--bg:#fcf7ec;--fg:#3d3126;--mut:#6d5b48;--nav:#f4ebd9;--panel:#f8f0e0;--line:#d9c9aa;--line2:#eadfc8;--ctl:#c3ae88;--link:#8a3f14;--hov:#f0e4cb;--ok:#eef0d3;--okl:#c6cb91;--okf:#4a5010;--err:#fae3d8;--errl:#e2ab97;--errf:#86230f;--info:#f3ead3;--infol:#d3bf94;--btn:#fffbf2;--red:#a3240f;--inp:#fffcf5;--brand:#9f5410;--sh:#5a3c1a1a;--sk:#1c4f8c;--ss:#3f6212;--sn:#994008;--sf:#7a3580;--sc:#6d5b48}
 :root[data-theme=forest]{color-scheme:light;--bg:#fcfefc;--fg:#1f2e25;--mut:#50635a;--nav:#eef5ef;--panel:#f4f9f5;--line:#c5d6ca;--line2:#e0eae2;--ctl:#a6bdae;--link:#17663d;--hov:#deede2;--ok:#e6f5e2;--okl:#abd3a2;--okf:#245218;--err:#fcebe8;--errl:#e9b4ad;--errf:#861f15;--info:#e4f2ee;--infol:#a3cbc0;--btn:#fff;--red:#ab2519;--inp:#fff;--brand:#94560a;--sh:#12382414;--sk:#0b5a8a;--ss:#2c6a1c;--sn:#934500;--sf:#6d3ca3;--sc:#50635a}
 :root[data-theme=midnight]{color-scheme:dark;--bg:#151630;--fg:#e0e2f4;--mut:#a3a6c9;--nav:#0f1024;--panel:#1b1d3b;--line:#373a66;--line2:#272a4d;--ctl:#4c5085;--link:#b7a9ff;--hov:#292b57;--ok:#17322f;--okl:#2f6459;--okf:#a9e6d2;--err:#3b1c32;--errl:#7c3a5a;--errf:#ffc2d7;--info:#1e2750;--infol:#3e4f94;--btn:#24274f;--red:#ff93b0;--inp:#0e0f22;--brand:#f0a35e;--sh:#00000066;--sk:#8db8ff;--ss:#86dcb5;--sn:#f7b57c;--sf:#e0a3f0;--sc:#a3a6c9}
+[data-wait] body>*{visibility:hidden}
 *{box-sizing:border-box}html{scroll-padding-top:16px}
 body{margin:0;font:15px/1.7 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:var(--fg);background:var(--bg);display:grid;grid-template-columns:240px minmax(0,1fr)}
 a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}:focus-visible{outline:2px solid var(--link);outline-offset:1px}
@@ -27,22 +28,49 @@ h3 code{font-size:14px}
 @media(max-width:760px){body{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px 16px 60px}}
 </style>
 <script>
-// 主題選擇存在 localStorage；沒選過或選「跟隨系統」時，依系統設定使用淺色或深色
+// 設定存在資料庫 sys 的 settings 表。先套用系統的淺色或深色並隱藏內容，讀到主題再顯示，最多等 300 毫秒
 const darkMode = matchMedia('(prefers-color-scheme:dark)');
+let themeName = 'system';
 function applyTheme(name) {
-  if (typeof name !== 'string') try { name = JSON.parse(localStorage.getItem('idbviewer.theme')); } catch { /* 讀不到就跟隨系統 */ }
-  document.documentElement.dataset.theme = ['light', 'dark', 'sepia', 'forest', 'midnight'].includes(name) ? name : darkMode.matches ? 'dark' : 'light';
+  if (typeof name === 'string') themeName = name;
+  document.documentElement.dataset.theme = ['light', 'dark', 'sepia', 'forest', 'midnight'].includes(themeName) ? themeName : darkMode.matches ? 'dark' : 'light';
+}
+/** 讀出 settings 表：{ 名稱: 文字 }。資料庫不存在時不會建立；sys 若屬於其他程式，改讀備用的 __myidxdb_admin__ */
+async function readSettings(db = 'sys') {
+  // 先確認存在再開啟：Safari 中止建立後會留下版本 0 的空殼，之後就無法正常建立
+  const have = (await indexedDB.databases()).some(d => d.name === db && d.version !== 0), v = have ? await new Promise((ok, no) => {
+    const r = indexedDB.open(db);
+    r.onupgradeneeded = () => r.transaction.abort();
+    r.onerror = e => { e.preventDefault(); r.error.name === 'AbortError' ? ok({}) : no(r.error); };
+    r.onsuccess = () => {
+      const d = r.result, end = v => { d.close(); ok(v); };
+      d.onversionchange = () => d.close();
+      if (!d.objectStoreNames.contains('settings')) return end({});
+      const q = d.transaction('settings').objectStore('settings').getAll();
+      q.onsuccess = () => end(Object.fromEntries(q.result.map(x => [x.name, x.value])));
+      q.onerror = () => { d.close(); no(q.error); };
+    };
+  }) : {};
+  return v.app === 'myidxdb' ? v : db === 'sys' ? readSettings('__myidxdb_admin__') : {};
 }
 applyTheme();
+document.documentElement.dataset.wait = '';
+const showPage = () => { delete document.documentElement.dataset.wait; };
+const loadSettings = () => readSettings().then(v => { applyTheme(v.theme || 'system'); return v; });
+const settingsReady = loadSettings();
+settingsReady.catch(() => { /* 讀不到就跟隨系統 */ }).then(showPage);
+setTimeout(showPage, 300);
 darkMode.addEventListener('change', applyTheme);
-addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時同步
+addEventListener('pageshow', e => { if (e.persisted) loadSettings().catch(() => {}); });
+const channel = 'BroadcastChannel' in window ? new BroadcastChannel('myidxdb') : null; // 其他瀏覽器分頁變更設定時同步
+channel?.addEventListener('message', e => { if (e.data.name === 'theme') applyTheme(e.data.value); });
 </script>
 </head>
 <body>
 <nav aria-label="目錄">
 <a class="top" href="index.html">← 回到 MyIdxDB Admin</a>
 <a href="help.en.html" lang="en">English</a>
-<b>手冊</b><a href="#start">開始使用</a><a href="#origin">看得到哪些資料庫</a><a href="#tour">介面導覽</a><a href="#playground">SQL Playground</a><a href="#edit">編輯資料</a><a href="#io">匯出與匯入</a><a href="#loose">無結構描述的表</a><a href="#trouble">疑難排解</a>
+<b>手冊</b><a href="#start">開始使用</a><a href="#origin">看得到哪些資料庫</a><a href="#tour">介面導覽</a><a href="#playground">SQL Playground</a><a href="#sys">系統資料庫 sys</a><a href="#edit">編輯資料</a><a href="#io">匯出與匯入</a><a href="#loose">無結構描述的表</a><a href="#trouble">疑難排解</a>
 <b>API</b><a href="#load">載入函式庫</a><a href="#quick">快速範例</a><a href="#api">IDBSQL</a><a href="#conn">Connection</a><a href="#params">參數綁定</a><a href="#errors">錯誤處理</a>
 <b>SQL 參考</b><a href="#stmts">支援的敘述</a><a href="#types">欄位型別</a><a href="#fns">運算子與函式</a><a href="#virtual">_key 與 _value</a><a href="#index">索引與效能</a><a href="#diff">與 MySQL 的差異</a>
 </nav>
@@ -72,15 +100,17 @@ addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時
 <tr><td rowspan="4">資料庫</td><td>結構</td><td>列出資料表與列數，建立新資料表；檢視、編輯、刪除檢視表、程序、函式與觸發程序</td></tr><tr><td>SQL</td><td>對這個資料庫執行查詢</td></tr><tr><td>匯出／匯入</td><td>備份與還原多張資料表</td></tr><tr><td>操作</td><td>刪除資料庫</td></tr>
 <tr><td rowspan="7">資料表</td><td>瀏覽</td><td>分頁檢視；點欄位名稱排序；用 WHERE 列篩選</td></tr><tr><td>結構</td><td>欄位、索引、建表語法；新增或刪除欄位與索引</td></tr><tr><td>SQL</td><td>可一鍵帶入 SELECT、INSERT、UPDATE、DELETE 範本，雙擊右側欄位名稱可插入</td></tr><tr><td>搜尋</td><td>逐欄填條件，自動組成 WHERE</td></tr><tr><td>新增</td><td>以表單新增一列</td></tr><tr><td>匯出／匯入</td><td>單張資料表的 SQL、JSON、CSV 匯出，以及 JSON、SQL 匯入</td></tr><tr><td>操作</td><td>重新命名、清空、刪除</td></tr>
 </tbody></table></div>
+<p>左側展開資料庫後，會依序列出資料表、檢視表、預存程序與函式。按「＋ 新增檢視表」「＋ 新增預存程序」「＋ 新增函式」會在 SQL 分頁帶入範本，修改後執行即可建立。點選程序或函式可以填入參數執行，也能查看、編輯與刪除定義。</p>
 <p>在 SQL 分頁按 <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> 執行。多個敘述以分號隔開，遇到錯誤就停止，之前的敘述已經生效。<code>BEGIN</code> 與 <code>COMMIT</code> 要在同一次執行裡，沒有以 <code>COMMIT</code> 結束的交易會自動復原。最近 30 筆查詢會保留在「歷史查詢」，每個結果最多顯示 1,000 列。</p>
 
-<p>左側的選單可切換語言與主題，選擇會記在瀏覽器裡。語言預設為英文；主題有淺色、深色、復古紙張、森林、午夜五種，預設跟隨系統的淺色或深色設定，手冊也會套用相同的主題。下方顯示 IndexedDB 的使用容量與配額，這是瀏覽器提供的估計值，刪除資料後可能過一段時間才會下降。在介面執行 <code>DROP</code> 或 <code>TRUNCATE</code> 後，會促使 Chrome 與 Edge 提早回收空間；刪除整個資料庫通常幾秒內就會釋放，刪除單張大資料表可能只先釋放一部分。Safari 回報的用量在刪除後不會下降，Firefox 只提供整個來源的總用量，因此在這些瀏覽器改為顯示「資料大小（估算）」：由介面讀取所有資料加總，刪除後立即反映，但不等於實際占用的磁碟空間。資料量大時會降低重新計算的頻率。</p>
+<p>左側的選單可切換語言與主題，選擇會記在 <code>sys</code> 資料庫。語言預設為英文；主題有淺色、深色、復古紙張、森林、午夜五種，預設跟隨系統的淺色或深色設定，手冊也會套用相同的主題。下方顯示 IndexedDB 的使用容量與配額，這是瀏覽器提供的估計值，刪除資料後可能過一段時間才會下降。在介面執行 <code>DROP</code> 或 <code>TRUNCATE</code> 後，會促使 Chrome 與 Edge 提早回收空間；刪除整個資料庫通常幾秒內就會釋放，刪除單張大資料表可能只先釋放一部分。Safari 回報的用量在刪除後不會下降，Firefox 只提供整個來源的總用量，因此在這些瀏覽器改為顯示「資料大小（估算）」：由介面讀取所有資料加總，刪除後立即反映，但不等於實際占用的磁碟空間。資料量大時會降低重新計算的頻率。</p>
 
 <h2 id="playground">SQL Playground</h2>
 <p>按右上角的「SQL Playground」開關右側面板，拖曳左緣可調整寬度。每個分頁就是一個 <code>.sql</code> 檔：</p>
 <ul>
 <li>可以新增、改名、刪除，也可以開啟電腦上的 <code>.sql</code> 檔或下載。開啟的檔案是複本，不會改到原檔。</li>
-<li>內容會自動存進 IndexedDB 的 <code>__myidxdb_admin__</code> 資料庫。介面不會列出它，但清除網站資料時會一併刪除，重要的內容請下載保存。</li>
+<li>內容會自動存進 <code>sys.playground</code>。刪除 <code>sys</code> 或清除網站資料時會一併刪除，重要的內容請下載保存。Playground 開啟時請勿用 SQL 修改這張表，否則會被面板裡的內容覆蓋。</li>
+<li>舊版存在 <code>__myidxdb_admin__</code> 的檔案會自動複製過來。舊資料庫會保留當備份，介面不會列出，不需要時可執行 <code>DROP DATABASE __myidxdb_admin__</code>。</li>
 <li>每個檔案各自記住要使用的資料庫。每次執行都使用新的連線，<code>SET</code> 的設定、<code>@</code> 變數與暫存表不會延續到下一次，未提交的交易會自動復原。</li>
 <li>同一個檔案不要在兩個瀏覽器分頁同時編輯，後儲存的會覆蓋先儲存的。</li>
 </ul>
@@ -95,6 +125,21 @@ addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時
 <p>按標題旁的「顯示SQL語法支援清單」會開啟可拖曳的視窗，對照 MySQL 與本工具支援的語法。滑鼠移到「部分支援」或「不支援」會說明原因，移到「查看」會顯示說明與可複製的範例。</p>
 <p>區塊以分號分隔；程序、函式與觸發程序的 <code>BEGIN … END</code> 算同一個區塊，也認得 <code>DELIMITER</code>。滑鼠移到某個區塊時，右側會出現 ▶，按下即可只執行該區塊。用滑鼠圈選一段文字後，旁邊會出現「執行選取」，可只執行圈選的內容。</p>
 <p>這些功能在「SQL」分頁也能使用。</p>
+
+<h2 id="sys">系統資料庫 sys</h2>
+<p>第一次開啟時會自動建立 <code>sys</code>，可以像其他資料庫一樣用 SQL 查詢：</p>
+<div class="w"><table><thead><tr><th>資料表</th><th>內容</th></tr></thead><tbody>
+<tr><td><code>settings</code></td><td>主題、語言、歷史查詢、面板寬度等設定。直接修改後，重新整理網頁才會生效</td></tr>
+<tr><td><code>logs</code></td><td>操作紀錄：時間、資料庫、種類、SQL、參數、影響列數、耗時（毫秒）與錯誤</td></tr>
+<tr><td><code>playground</code></td><td>Playground 的 <code>.sql</code> 檔</td></tr>
+</tbody></table></div>
+<ul>
+<li>只記錄會變更資料或結構的敘述、交易的開始與結束，以及執行失敗的敘述。一般查詢與對 <code>sys</code> 本身的操作不會記錄。最多保留最近 1,000 筆，一次執行超過 50 個敘述時合併成一筆。</li>
+<li>紀錄包含 SQL 裡的資料。可在 <code>sys</code> 的「結構」分頁停止記錄或清空。</li>
+<li>只包含在 MyIdxDB Admin 裡的操作，不包含網站自己寫入的資料，也可以被修改，因此不能當作稽核依據。</li>
+<li>介面不提供刪除 <code>sys</code>。用 SQL 刪除後會自動重建，但設定、紀錄與 Playground 的檔案都會消失。</li>
+<li>如果已經有其他程式建立的 <code>sys</code>，本工具不會去動它，改存在隱藏的 <code>__myidxdb_admin__</code>。</li>
+</ul>
 
 <h2 id="edit">編輯資料</h2>
 <ul>

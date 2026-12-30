@@ -11,6 +11,7 @@
 :root[data-theme=sepia]{color-scheme:light;--bg:#fcf7ec;--fg:#3d3126;--mut:#6d5b48;--nav:#f4ebd9;--panel:#f8f0e0;--line:#d9c9aa;--line2:#eadfc8;--ctl:#c3ae88;--link:#8a3f14;--hov:#f0e4cb;--ok:#eef0d3;--okl:#c6cb91;--okf:#4a5010;--err:#fae3d8;--errl:#e2ab97;--errf:#86230f;--info:#f3ead3;--infol:#d3bf94;--btn:#fffbf2;--red:#a3240f;--inp:#fffcf5;--brand:#9f5410;--sh:#5a3c1a1a;--sk:#1c4f8c;--ss:#3f6212;--sn:#994008;--sf:#7a3580;--sc:#6d5b48}
 :root[data-theme=forest]{color-scheme:light;--bg:#fcfefc;--fg:#1f2e25;--mut:#50635a;--nav:#eef5ef;--panel:#f4f9f5;--line:#c5d6ca;--line2:#e0eae2;--ctl:#a6bdae;--link:#17663d;--hov:#deede2;--ok:#e6f5e2;--okl:#abd3a2;--okf:#245218;--err:#fcebe8;--errl:#e9b4ad;--errf:#861f15;--info:#e4f2ee;--infol:#a3cbc0;--btn:#fff;--red:#ab2519;--inp:#fff;--brand:#94560a;--sh:#12382414;--sk:#0b5a8a;--ss:#2c6a1c;--sn:#934500;--sf:#6d3ca3;--sc:#50635a}
 :root[data-theme=midnight]{color-scheme:dark;--bg:#151630;--fg:#e0e2f4;--mut:#a3a6c9;--nav:#0f1024;--panel:#1b1d3b;--line:#373a66;--line2:#272a4d;--ctl:#4c5085;--link:#b7a9ff;--hov:#292b57;--ok:#17322f;--okl:#2f6459;--okf:#a9e6d2;--err:#3b1c32;--errl:#7c3a5a;--errf:#ffc2d7;--info:#1e2750;--infol:#3e4f94;--btn:#24274f;--red:#ff93b0;--inp:#0e0f22;--brand:#f0a35e;--sh:#00000066;--sk:#8db8ff;--ss:#86dcb5;--sn:#f7b57c;--sf:#e0a3f0;--sc:#a3a6c9}
+[data-wait] body>*{visibility:hidden}
 *{box-sizing:border-box}html{scroll-padding-top:16px}
 body{margin:0;font:15px/1.7 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:var(--fg);background:var(--bg);display:grid;grid-template-columns:240px minmax(0,1fr)}
 a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}:focus-visible{outline:2px solid var(--link);outline-offset:1px}
@@ -27,22 +28,49 @@ h3 code{font-size:14px}
 @media(max-width:760px){body{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px 16px 60px}}
 </style>
 <script>
-// 主題選擇存在 localStorage；沒選過或選「跟隨系統」時，依系統設定使用淺色或深色
+// 設定存在資料庫 sys 的 settings 表。先套用系統的淺色或深色並隱藏內容，讀到主題再顯示，最多等 300 毫秒
 const darkMode = matchMedia('(prefers-color-scheme:dark)');
+let themeName = 'system';
 function applyTheme(name) {
-  if (typeof name !== 'string') try { name = JSON.parse(localStorage.getItem('idbviewer.theme')); } catch { /* 讀不到就跟隨系統 */ }
-  document.documentElement.dataset.theme = ['light', 'dark', 'sepia', 'forest', 'midnight'].includes(name) ? name : darkMode.matches ? 'dark' : 'light';
+  if (typeof name === 'string') themeName = name;
+  document.documentElement.dataset.theme = ['light', 'dark', 'sepia', 'forest', 'midnight'].includes(themeName) ? themeName : darkMode.matches ? 'dark' : 'light';
+}
+/** 讀出 settings 表：{ 名稱: 文字 }。資料庫不存在時不會建立；sys 若屬於其他程式，改讀備用的 __myidxdb_admin__ */
+async function readSettings(db = 'sys') {
+  // 先確認存在再開啟：Safari 中止建立後會留下版本 0 的空殼，之後就無法正常建立
+  const have = (await indexedDB.databases()).some(d => d.name === db && d.version !== 0), v = have ? await new Promise((ok, no) => {
+    const r = indexedDB.open(db);
+    r.onupgradeneeded = () => r.transaction.abort();
+    r.onerror = e => { e.preventDefault(); r.error.name === 'AbortError' ? ok({}) : no(r.error); };
+    r.onsuccess = () => {
+      const d = r.result, end = v => { d.close(); ok(v); };
+      d.onversionchange = () => d.close();
+      if (!d.objectStoreNames.contains('settings')) return end({});
+      const q = d.transaction('settings').objectStore('settings').getAll();
+      q.onsuccess = () => end(Object.fromEntries(q.result.map(x => [x.name, x.value])));
+      q.onerror = () => { d.close(); no(q.error); };
+    };
+  }) : {};
+  return v.app === 'myidxdb' ? v : db === 'sys' ? readSettings('__myidxdb_admin__') : {};
 }
 applyTheme();
+document.documentElement.dataset.wait = '';
+const showPage = () => { delete document.documentElement.dataset.wait; };
+const loadSettings = () => readSettings().then(v => { applyTheme(v.theme || 'system'); return v; });
+const settingsReady = loadSettings();
+settingsReady.catch(() => { /* 讀不到就跟隨系統 */ }).then(showPage);
+setTimeout(showPage, 300);
 darkMode.addEventListener('change', applyTheme);
-addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時同步
+addEventListener('pageshow', e => { if (e.persisted) loadSettings().catch(() => {}); });
+const channel = 'BroadcastChannel' in window ? new BroadcastChannel('myidxdb') : null; // 其他瀏覽器分頁變更設定時同步
+channel?.addEventListener('message', e => { if (e.data.name === 'theme') applyTheme(e.data.value); });
 </script>
 </head>
 <body>
 <nav aria-label="Contents">
 <a class="top" href="index.html">← Back to MyIdxDB Admin</a>
 <a href="help.html" lang="zh-Hant">中文</a>
-<b>Manual</b><a href="#start">Getting started</a><a href="#origin">Which databases are visible</a><a href="#tour">Interface tour</a><a href="#playground">SQL Playground</a><a href="#edit">Editing data</a><a href="#io">Export and import</a><a href="#loose">Tables without a schema</a><a href="#trouble">Troubleshooting</a>
+<b>Manual</b><a href="#start">Getting started</a><a href="#origin">Which databases are visible</a><a href="#tour">Interface tour</a><a href="#playground">SQL Playground</a><a href="#sys">The sys database</a><a href="#edit">Editing data</a><a href="#io">Export and import</a><a href="#loose">Tables without a schema</a><a href="#trouble">Troubleshooting</a>
 <b>API</b><a href="#load">Loading the library</a><a href="#quick">Quick example</a><a href="#api">IDBSQL</a><a href="#conn">Connection</a><a href="#params">Parameter binding</a><a href="#errors">Error handling</a>
 <b>SQL reference</b><a href="#stmts">Supported statements</a><a href="#types">Column types</a><a href="#fns">Operators and functions</a><a href="#virtual">_key and _value</a><a href="#index">Indexes and performance</a><a href="#diff">Differences from MySQL</a>
 </nav>
@@ -72,15 +100,17 @@ addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時
 <tr><td rowspan="4">Database</td><td>Structure</td><td>List tables and row counts; create tables; view, edit, and delete views, procedures, functions, and triggers</td></tr><tr><td>SQL</td><td>Run queries on this database</td></tr><tr><td>Export / Import</td><td>Back up and restore multiple tables</td></tr><tr><td>Operations</td><td>Delete the database</td></tr>
 <tr><td rowspan="7">Table</td><td>Browse</td><td>View rows page by page; click a column name to sort; filter with the WHERE bar</td></tr><tr><td>Structure</td><td>Columns, indexes, and the CREATE statement; add or delete columns and indexes</td></tr><tr><td>SQL</td><td>Insert SELECT, INSERT, UPDATE, and DELETE templates with one click; double-click a column name on the right to insert it</td></tr><tr><td>Search</td><td>Fill in conditions per column to build a WHERE clause</td></tr><tr><td>Add</td><td>Add a row with a form</td></tr><tr><td>Export / Import</td><td>Export one table as SQL, JSON, or CSV; import JSON or SQL</td></tr><tr><td>Operations</td><td>Rename, empty, or delete the table</td></tr>
 </tbody></table></div>
+<p>Expand a database in the sidebar to list its tables, views, procedures, and functions. "+ New view", "+ New procedure", and "+ New function" open the SQL tab with a template; edit it and run it to create the object. Click a procedure or function to fill in its parameters and run it, or to view, edit, or delete its definition.</p>
 <p>In the SQL tab, press <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> to run. Separate statements with semicolons. Execution stops at the first error, and statements before it have already taken effect. Run <code>BEGIN</code> and <code>COMMIT</code> together; a transaction that does not end with <code>COMMIT</code> is rolled back automatically. The last 30 queries are kept in "Query history", and each result shows at most 1,000 rows.</p>
 
-<p>The menus on the left switch the language and theme; the browser remembers your choices. The default language is English. There are five themes: Light, Dark, Sepia, Forest, and Midnight. By default the theme follows your system's light or dark setting, and this manual uses the same theme. Below them are the IndexedDB storage used and the quota. These are estimates provided by the browser, and usage may take a while to go down after you delete data. After you run <code>DROP</code> or <code>TRUNCATE</code> in the interface, it prompts Chrome and Edge to reclaim space sooner. Deleting a whole database usually frees its space within seconds, while deleting one large table may free only part of it at first. Safari's reported usage does not go down after deletion, and Firefox only reports the total for the whole origin, so these browsers show "Data size (estimated)" instead: the interface reads and adds up all data. It reflects deletions right away but is not the actual disk space used. With a lot of data, it is recalculated less often.</p>
+<p>The menus on the left switch the language and theme; your choices are saved in the <code>sys</code> database. The default language is English. There are five themes: Light, Dark, Sepia, Forest, and Midnight. By default the theme follows your system's light or dark setting, and this manual uses the same theme. Below them are the IndexedDB storage used and the quota. These are estimates provided by the browser, and usage may take a while to go down after you delete data. After you run <code>DROP</code> or <code>TRUNCATE</code> in the interface, it prompts Chrome and Edge to reclaim space sooner. Deleting a whole database usually frees its space within seconds, while deleting one large table may free only part of it at first. Safari's reported usage does not go down after deletion, and Firefox only reports the total for the whole origin, so these browsers show "Data size (estimated)" instead: the interface reads and adds up all data. It reflects deletions right away but is not the actual disk space used. With a lot of data, it is recalculated less often.</p>
 
 <h2 id="playground">SQL Playground</h2>
 <p>Use the "SQL Playground" button at the top right to open or close the panel on the right, and drag its left edge to resize it. Each tab is a <code>.sql</code> file:</p>
 <ul>
 <li>You can add, rename, and delete files, open <code>.sql</code> files from your computer, and download them. An opened file is a copy; the original is not changed.</li>
-<li>Contents are saved automatically to the <code>__myidxdb_admin__</code> database in IndexedDB. The interface does not list it, but clearing site data deletes it too, so download anything important.</li>
+<li>Contents are saved automatically to <code>sys.playground</code>. Deleting <code>sys</code> or clearing site data deletes them too, so download anything important. Do not change this table with SQL while the Playground is open; the panel would overwrite your changes.</li>
+<li>Files that earlier versions kept in <code>__myidxdb_admin__</code> are copied over automatically. The old database is kept as a backup and is not listed; if you no longer need it, run <code>DROP DATABASE __myidxdb_admin__</code>.</li>
 <li>Each file remembers which database it uses. Every run uses a new connection, so <code>SET</code> settings, <code>@</code> variables, and temporary tables do not carry over to the next run, and uncommitted transactions are rolled back.</li>
 <li>Do not edit the same file in two browser tabs at once; the later save overwrites the earlier one.</li>
 </ul>
@@ -95,6 +125,21 @@ addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時
 <p>The "SQL syntax support" button next to the title opens a draggable window that compares MySQL with the syntax this tool supports. Hover over "Partial" or "Not supported" to see why, or over "View" to see notes and an example you can copy.</p>
 <p>Blocks are separated by semicolons. The <code>BEGIN … END</code> of a procedure, function, or trigger counts as one block, and <code>DELIMITER</code> is recognized. When the mouse is over a block, a ▶ button appears on its right; click it to run only that block. After you select text with the mouse, a "Run selection" button appears next to it and runs only what you selected.</p>
 <p>All of this also works in the "SQL" tab.</p>
+
+<h2 id="sys">The sys database</h2>
+<p>The <code>sys</code> database is created the first time you open the tool. You can query it with SQL like any other database:</p>
+<div class="w"><table><thead><tr><th>Table</th><th>Contents</th></tr></thead><tbody>
+<tr><td><code>settings</code></td><td>Theme, language, query history, panel width, and other settings. If you edit it directly, reload the page to apply the change</td></tr>
+<tr><td><code>logs</code></td><td>Activity log: time, database, kind, SQL, parameters, affected rows, duration in milliseconds, and error</td></tr>
+<tr><td><code>playground</code></td><td>The Playground's <code>.sql</code> files</td></tr>
+</tbody></table></div>
+<ul>
+<li>Only statements that change data or structure, transaction starts and ends, and failed statements are logged. Ordinary queries and operations on <code>sys</code> itself are not. The latest 1,000 entries are kept, and a run of more than 50 statements is logged as one entry.</li>
+<li>The log includes any data in your SQL. You can turn it off or clear it on the Structure tab of <code>sys</code>.</li>
+<li>It covers only what you do in MyIdxDB Admin, not what your site writes itself, and it can be edited, so do not rely on it as an audit trail.</li>
+<li>The interface does not offer to delete <code>sys</code>. If you delete it with SQL, it is recreated automatically, but the settings, log, and Playground files are lost.</li>
+<li>If another program already has a <code>sys</code> database, this tool leaves it alone and uses the hidden <code>__myidxdb_admin__</code> instead.</li>
+</ul>
 
 <h2 id="edit">Editing data</h2>
 <ul>

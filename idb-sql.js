@@ -1293,6 +1293,11 @@ class Parser {
       if (this.isKw('CURRENT_TIME', 'LOCALTIME', 'LOCALTIMESTAMP', 'UTC_DATE', 'UTC_TIME', 'UTC_TIMESTAMP', 'CURRENT_USER')) { this.p++; return { t: 'fn', name: { CURRENT_TIME: 'CURTIME', LOCALTIME: 'NOW', LOCALTIMESTAMP: 'NOW' }[t.u] || t.u, args: [] }; }
       if (this.isKw('CURRENT_TIMESTAMP', 'CURRENT_DATE')) { this.p++; return { t: 'fn', name: t.u === 'CURRENT_DATE' ? 'CURDATE' : 'NOW', args: [] }; }
     }
+    if (t.t === 'qid' && this.peek().t === 'op' && this.peek().v === '(') { // `名稱`(…) 一律是自訂函式
+      this.p += 2; this.udf = true;
+      const args = this.isOp(')') ? [] : this.list(() => this.expr()); this.needOp(')');
+      return { t: 'udf', name: t.v.toUpperCase(), args, distinct: false };
+    }
     const path = [this.ident()];
     while (this.op('.')) path.push(this.tok.t === 'id' ? (this.p++, this.toks[this.p - 1].v) : this.ident());
     return { t: 'col', q: path.slice(0, -1), n: path[path.length - 1] };
@@ -2344,7 +2349,8 @@ function openDB(name, version, upgrade) {
 
 async function listDatabases() {
   if (!indexedDB.databases) unsupported($t`此瀏覽器不支援 indexedDB.databases()，無法列出資料庫`);
-  return (await indexedDB.databases()).map(d => d.name).filter(n => !n.startsWith(TMP)).sort();
+  // Safari 中止建立後會留下版本 0 的空殼，不算存在
+  return (await indexedDB.databases()).filter(d => d.version !== 0).map(d => d.name).filter(n => !n.startsWith(TMP)).sort();
 }
 
 const cleanCols = cols => cols.map(c => ({ ...c }));

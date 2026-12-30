@@ -111,6 +111,7 @@ await conn.query('INSERT INTO users SET ?', [[
 - **字串比較**：`=` 區分大小寫，`LIKE` 不區分。可用 `COLLATE` 改變。
 - **整數**：BIGINT 只能到 ±(2^53 − 1)，超過時拒絕寫入。
 - **外來鍵、CHECK 與觸發程序**：由函式庫在寫入時處理。其他程式以原生 IndexedDB API 寫入時不會執行。
+- **系統資料庫**：設定、操作紀錄與 Playground 檔案存在 `sys`。操作紀錄包含執行過的 SQL，可在 `sys` 的「結構」分頁停止或清空。
 - **檢視表與函式**：檢視表只能讀取；`CREATE FUNCTION` 只能使用運算式與流程控制，不能讀寫資料表。
 - **不支援**：使用者與權限、`EVENT`、`LOAD DATA`／`INTO OUTFILE`、`SPATIAL` 索引。
 - **版本號**：變更資料表結構會讓 IndexedDB 版本號加 1。若你的程式以固定版本號開啟同一個資料庫，可能因此出現 `VersionError`。

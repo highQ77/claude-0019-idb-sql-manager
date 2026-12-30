@@ -11,6 +11,7 @@
 :root[data-theme=sepia]{color-scheme:light;--bg:#fcf7ec;--fg:#3d3126;--mut:#6d5b48;--nav:#f4ebd9;--panel:#f8f0e0;--line:#d9c9aa;--line2:#eadfc8;--ctl:#c3ae88;--link:#8a3f14;--hov:#f0e4cb;--ok:#eef0d3;--okl:#c6cb91;--okf:#4a5010;--err:#fae3d8;--errl:#e2ab97;--errf:#86230f;--info:#f3ead3;--infol:#d3bf94;--btn:#fffbf2;--red:#a3240f;--inp:#fffcf5;--brand:#9f5410;--sh:#5a3c1a1a;--sk:#1c4f8c;--ss:#3f6212;--sn:#994008;--sf:#7a3580;--sc:#6d5b48}
 :root[data-theme=forest]{color-scheme:light;--bg:#fcfefc;--fg:#1f2e25;--mut:#50635a;--nav:#eef5ef;--panel:#f4f9f5;--line:#c5d6ca;--line2:#e0eae2;--ctl:#a6bdae;--link:#17663d;--hov:#deede2;--ok:#e6f5e2;--okl:#abd3a2;--okf:#245218;--err:#fcebe8;--errl:#e9b4ad;--errf:#861f15;--info:#e4f2ee;--infol:#a3cbc0;--btn:#fff;--red:#ab2519;--inp:#fff;--brand:#94560a;--sh:#12382414;--sk:#0b5a8a;--ss:#2c6a1c;--sn:#934500;--sf:#6d3ca3;--sc:#50635a}
 :root[data-theme=midnight]{color-scheme:dark;--bg:#151630;--fg:#e0e2f4;--mut:#a3a6c9;--nav:#0f1024;--panel:#1b1d3b;--line:#373a66;--line2:#272a4d;--ctl:#4c5085;--link:#b7a9ff;--hov:#292b57;--ok:#17322f;--okl:#2f6459;--okf:#a9e6d2;--err:#3b1c32;--errl:#7c3a5a;--errf:#ffc2d7;--info:#1e2750;--infol:#3e4f94;--btn:#24274f;--red:#ff93b0;--inp:#0e0f22;--brand:#f0a35e;--sh:#00000066;--sk:#8db8ff;--ss:#86dcb5;--sn:#f7b57c;--sf:#e0a3f0;--sc:#a3a6c9}
+[data-wait] body>*{visibility:hidden}
 *{box-sizing:border-box}
 body{margin:0;font:13px/1.5 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:var(--fg);background:var(--bg);display:grid;grid-template-columns:248px minmax(0,1fr);height:100vh}
 a,.lk{color:var(--link);text-decoration:none;background:none;border:0;padding:0;font:inherit;cursor:pointer}
@@ -19,8 +20,8 @@ a:hover,.lk:hover{text-decoration:underline;text-underline-offset:3px}.dg{color:
 code,pre,textarea,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 input[type=checkbox]{accent-color:var(--link);width:13px;height:13px;margin:0;vertical-align:middle;position:relative;top:-1px}
 /* 圖示：以 mask 上色，顏色跟著文字 */
-.key,nav h1 a::before,.tw::before,#tree .tw+a::before,#tree ul ul li:not(:first-child) a::before{content:"";display:inline-block;flex:none;width:14px;height:14px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
-:root{--db:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cellipse cx='8' cy='3.6' rx='5.3' ry='2.1'/%3E%3Cpath d='M2.7 3.6v8.8c0 1.2 2.4 2.1 5.3 2.1s5.3-.9 5.3-2.1V3.6M2.7 8c0 1.2 2.4 2.1 5.3 2.1s5.3-.9 5.3-2.1'/%3E%3C/svg%3E");--tb:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3'%3E%3Crect x='2' y='2.8' width='12' height='10.4' rx='1.4'/%3E%3Cpath d='M2 6.4h12M6.4 6.4v6.8'/%3E%3C/svg%3E");--ch:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 4l4 4-4 4'/%3E%3C/svg%3E");--ky:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='5' cy='8' r='2.9'/%3E%3Cpath d='M8 8h6.2v2.6M11.4 8v2'/%3E%3C/svg%3E")}
+.key,nav h1 a::before,.tw::before,#tree .tw+a::before,#tree ul ul li:not(.add) a::before{content:"";display:inline-block;flex:none;width:14px;height:14px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+:root{--vw:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 8S4 3.6 8 3.6 14.5 8 14.5 8 12 12.4 8 12.4 1.5 8 1.5 8z'/%3E%3Ccircle cx='8' cy='8' r='2'/%3E%3C/svg%3E");--pr:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='2.8' width='12' height='10.4' rx='1.4'/%3E%3Cpath d='M4.8 6l2.2 2-2.2 2M8.6 10.2h2.8'/%3E%3C/svg%3E");--fn:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.6 3.2c-1.9-.7-2.7.3-2.9 1.9L4.6 11.4c-.2 1.4-.9 2-2.1 1.6M3.4 6.6h4.4M9 8l4.2 5M13.2 8L9 13'/%3E%3C/svg%3E");--db:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cellipse cx='8' cy='3.6' rx='5.3' ry='2.1'/%3E%3Cpath d='M2.7 3.6v8.8c0 1.2 2.4 2.1 5.3 2.1s5.3-.9 5.3-2.1V3.6M2.7 8c0 1.2 2.4 2.1 5.3 2.1s5.3-.9 5.3-2.1'/%3E%3C/svg%3E");--tb:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3'%3E%3Crect x='2' y='2.8' width='12' height='10.4' rx='1.4'/%3E%3Cpath d='M2 6.4h12M6.4 6.4v6.8'/%3E%3C/svg%3E");--ch:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 4l4 4-4 4'/%3E%3C/svg%3E");--ky:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='5' cy='8' r='2.9'/%3E%3Cpath d='M8 8h6.2v2.6M11.4 8v2'/%3E%3C/svg%3E")}
 .key{--i:var(--ky);color:var(--brand);margin-left:5px;vertical-align:-2px}
 /* 側欄 */
 nav{background:var(--nav);border-right:1px solid var(--line2);display:flex;flex-direction:column;height:100vh;min-height:0}
@@ -32,8 +33,8 @@ nav ul{list-style:none;margin:0;padding:0}nav ul ul{margin-left:21px;padding-lef
 nav li>div{display:flex;gap:4px;align-items:center;border-radius:5px;padding:0 4px;min-height:27px}
 nav li>div:hover{background:var(--hov)}nav .on{background:var(--hov);font-weight:600}
 nav li a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;color:var(--fg);padding:3px 4px}nav li a:hover{text-decoration:none}nav .on a{color:var(--link)}
-nav li:first-child>div>a:only-child{color:var(--mut)}nav li:first-child>div>a:only-child:hover{color:var(--link)}
-#tree .tw+a::before{--i:var(--db)}#tree ul ul li:not(:first-child) a::before{--i:var(--tb)}#tree li a::before{color:var(--mut);margin-right:7px;vertical-align:-2px}#tree .on a::before{color:inherit}
+nav .add a{color:var(--mut)}nav .add a:hover{color:var(--link)}nav ul ul li+.add{margin-top:4px}
+#tree .tw+a::before{--i:var(--db)}#tree ul ul li:not(.add) a::before{--i:var(--tb)}#tree ul ul li.vw a::before{--i:var(--vw)}#tree ul ul li.pr a::before{--i:var(--pr)}#tree ul ul li.fn a::before{--i:var(--fn)}#tree li a::before{color:var(--mut);margin-right:7px;vertical-align:-2px}#tree .on a::before{color:inherit}
 .tw{width:18px;height:20px;border:0;border-radius:4px;background:none;color:var(--mut);padding:0;font-size:0;cursor:pointer;flex:none;display:grid;place-items:center}.tw::before{--i:var(--ch);width:12px;height:12px;transition:transform .12s}.tw[aria-expanded=true]::before{transform:rotate(90deg)}.tw:hover{color:var(--fg)}
 .foot{border-top:1px solid var(--line2);padding:10px 16px 12px;font-size:12px}.foot>span{display:flex;gap:8px;margin-top:10px}.foot select{flex:1;min-width:0;font-size:12px}
 #use meter{width:100%;height:4px;display:block;margin:6px 0 4px;border:0;border-radius:2px;background:var(--line);-webkit-appearance:none;appearance:none}
@@ -124,15 +125,42 @@ body.pgo{grid-template-columns:248px minmax(0,1fr) var(--pgw,460px)}
 #suptip.pass{pointer-events:none}#suptip p{margin:0}#suptip .row{justify-content:space-between;margin:8px 0 6px}#suptip button.b{padding:2px 10px;font-size:12px}#suptip pre{margin:0;padding:8px 10px;background:var(--panel);border:1px solid var(--line2);border-radius:5px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 </style>
 <script>
-// 主題選擇存在 localStorage；沒選過或選「跟隨系統」時，依系統設定使用淺色或深色
+// 設定存在資料庫 sys 的 settings 表。先套用系統的淺色或深色並隱藏內容，讀到主題再顯示，最多等 300 毫秒
 const darkMode = matchMedia('(prefers-color-scheme:dark)');
+let themeName = 'system';
 function applyTheme(name) {
-  if (typeof name !== 'string') try { name = JSON.parse(localStorage.getItem('idbviewer.theme')); } catch { /* 讀不到就跟隨系統 */ }
-  document.documentElement.dataset.theme = ['light', 'dark', 'sepia', 'forest', 'midnight'].includes(name) ? name : darkMode.matches ? 'dark' : 'light';
+  if (typeof name === 'string') themeName = name;
+  document.documentElement.dataset.theme = ['light', 'dark', 'sepia', 'forest', 'midnight'].includes(themeName) ? themeName : darkMode.matches ? 'dark' : 'light';
+}
+/** 讀出 settings 表：{ 名稱: 文字 }。資料庫不存在時不會建立；sys 若屬於其他程式，改讀備用的 __myidxdb_admin__ */
+async function readSettings(db = 'sys') {
+  // 先確認存在再開啟：Safari 中止建立後會留下版本 0 的空殼，之後就無法正常建立
+  const have = (await indexedDB.databases()).some(d => d.name === db && d.version !== 0), v = have ? await new Promise((ok, no) => {
+    const r = indexedDB.open(db);
+    r.onupgradeneeded = () => r.transaction.abort();
+    r.onerror = e => { e.preventDefault(); r.error.name === 'AbortError' ? ok({}) : no(r.error); };
+    r.onsuccess = () => {
+      const d = r.result, end = v => { d.close(); ok(v); };
+      d.onversionchange = () => d.close();
+      if (!d.objectStoreNames.contains('settings')) return end({});
+      const q = d.transaction('settings').objectStore('settings').getAll();
+      q.onsuccess = () => end(Object.fromEntries(q.result.map(x => [x.name, x.value])));
+      q.onerror = () => { d.close(); no(q.error); };
+    };
+  }) : {};
+  return v.app === 'myidxdb' ? v : db === 'sys' ? readSettings('__myidxdb_admin__') : {};
 }
 applyTheme();
+document.documentElement.dataset.wait = '';
+const showPage = () => { delete document.documentElement.dataset.wait; };
+const loadSettings = () => readSettings().then(v => { applyTheme(v.theme || 'system'); return v; });
+const settingsReady = loadSettings();
+settingsReady.catch(() => { /* 讀不到就跟隨系統 */ }).then(showPage);
+setTimeout(showPage, 300);
 darkMode.addEventListener('change', applyTheme);
-addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時同步
+addEventListener('pageshow', e => { if (e.persisted) loadSettings().catch(() => {}); });
+const channel = 'BroadcastChannel' in window ? new BroadcastChannel('myidxdb') : null; // 其他瀏覽器分頁變更設定時同步
+channel?.addEventListener('message', e => { if (e.data.name === 'theme') applyTheme(e.data.value); });
 </script>
 </head>
 <body>
@@ -146,7 +174,7 @@ addEventListener('storage', applyTheme); // 其他瀏覽器分頁變更主題時
 <main><div class="crumb"><span id="crumb"></span><button class="lk" id="pgo" type="button" aria-expanded="false" aria-controls="pg">SQL Playground</button></div><div class="tabs" id="tabs"></div><div id="view"></div></main>
 <aside id="pg" aria-label="SQL Playground" hidden></aside>
 <script src="idb-sql.min.js"></script>
-<script>
+<script type="module">
 'use strict';
 /* ── 多語系：以中文原文為鍵，EN 沒有的項目會顯示中文 ── */
 const EN = {
@@ -166,6 +194,9 @@ const EN = {
   '收合': 'Collapse',
   '展開': 'Expand',
   '＋ 新增資料表': '+ New table',
+  '＋ 新增檢視表': '+ New view',
+  '＋ 新增預存程序': '+ New procedure',
+  '＋ 新增函式': '+ New function',
   '請輸入數字': 'Enter a number',
   '請輸入 true 或 false': 'Enter true or false',
   '日期格式不正確': 'Invalid date format',
@@ -389,6 +420,24 @@ const EN = {
   '交易沒有以 COMMIT 結束，已自動復原。BEGIN 與 COMMIT 要在同一次執行裡。': 'The transaction did not end with COMMIT, so it was rolled back. Run BEGIN and COMMIT together.',
   '檢視表': 'View',
   '預存程序': 'Procedure',
+  '預存函式': 'Function',
+  ' » {0}：': ' » {0}: ',
+  '找不到{0} {1}。': '{0} {1} not found.',
+  '定義': 'Definition',
+  '系統': 'System',
+  '系統資料庫': 'System database',
+  '存放本工具的設定（settings）、操作紀錄（logs）與 Playground 的檔案（playground）。操作紀錄包含執行過的 SQL 與其中的資料，最多保留 {0} 筆。': 'Stores this tool\'s settings (settings), activity log (logs), and Playground files (playground). The log contains the SQL you ran, including any data in it, and keeps the latest {0} entries.',
+  '記錄操作': 'Log activity',
+  '查看操作紀錄': 'View log',
+  '清空操作紀錄': 'Clear log',
+  '確定要清空所有操作紀錄？': 'Clear the entire activity log?',
+  '已清空操作紀錄。': 'Activity log cleared.',
+  'sys 是本工具的系統資料庫，不能在這裡刪除。': 'sys is this tool\'s system database and cannot be deleted here.',
+  '這是本工具使用的資料表，不能改名或刪除。': 'This tool uses this table, so it cannot be renamed or deleted.',
+  '參數': 'Parameter',
+  '方向': 'Direction',
+  '沒有參數。': 'No parameters.',
+  '由程序傳回': 'Returned by the procedure',
   '觸發程序': 'Trigger',
   '檢視表與程式': 'Views and stored programs',
   '種類': 'Kind',
@@ -399,7 +448,23 @@ const EN = {
   '刪除檢視表 {0} (DROP)': 'Delete view {0} (DROP)',
   ' 檢視表、程序、函式與觸發程序（只適用 SQL 格式）': ' Views, procedures, functions, and triggers (SQL format only)',
 };
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('idbviewer.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('idbviewer.' + k, JSON.stringify(v)); } catch { /* 無法儲存就算了 */ } } };
+/* ── 設定：讀進記憶體後同步取用，變更時寫回 sys.settings ── */
+const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+const saved = new Map(Object.entries(await timeout(settingsReady, 3000).catch(e => { console.warn('settings', e); return {}; })));
+const enc = v => typeof v === 'string' ? v : JSON.stringify(v); // 文字直接存，其他存 JSON
+const DRAFT = 'idbviewer.pgdraft'; // 只有 Playground 的草稿使用 localStorage，見 pgDraft
+/** 舊版存在 localStorage 的設定，由 sysMove 搬進 sys */
+const legacy = (() => {
+  const m = new Map();
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('idbviewer.') && k !== DRAFT) { const n = k.slice(10); try { m.set(n, enc(JSON.parse(localStorage.getItem(k)))); } catch { /* 內容損壞就略過 */ } } } catch { /* 不能使用 localStorage */ }
+  return m;
+})();
+for (const [k, v] of legacy) if (!saved.has(k)) { saved.set(k, v); if (k === 'theme') applyTheme(v); }
+const store = {
+  get(k, d) { const v = saved.get(k); if (v === undefined) return d; if (typeof d === 'string') return v; try { return JSON.parse(v) ?? d; } catch { return d; } },
+  set(k, v) { v = enc(v); saved.set(k, v); channel?.postMessage({ name: k, value: v }); return sysDo(c => c.query('REPLACE INTO settings (name, value, updated_at) VALUES (?, ?, NOW())', [k, v])); },
+};
+channel?.addEventListener('message', e => { saved.set(e.data.name, e.data.value); if (e.data.name === 'theme') showTheme(); });
 const lang = store.get('lang', 'en');
 const $t = (s, ...a) => { const k = s.reduce((x, y, i) => `${x}{${i - 1}}${y}`); return (lang === 'en' && EN[k] || k).replace(/\{(\d+)\}/g, (_, i) => a[i]); };
 IDBSQL.setLanguage(lang);
@@ -418,13 +483,97 @@ function h(tag, props, ...kids) {
   return e;
 }
 const live = new Set(); // 使用中的連線與容量掃描；離開頁面時要全部中止
-async function connect(o) {
-  const c = await IDBSQL.createConnection(o), end = c.end;
-  live.add(c); c.end = () => end.call(c).finally(() => live.delete(c)); return c;
+/** quiet：本工具自己使用的連線，不寫入操作紀錄 */
+async function connect(o, quiet) {
+  const c = await IDBSQL.createConnection(o), { end, run } = c;
+  live.add(c); c.end = () => end.call(c).finally(() => live.delete(c));
+  if (!quiet) c.run = (sql, params) => { // query() 也會經過這裡
+    const db = c.database, job = run.call(c, sql, params);
+    job.then(list => log(db, params, list), e => log(db, params, e.done || [], e, e.sql ?? sql));
+    return job;
+  };
+  return c;
 }
 let conn, open = new Set(), flash = null, seq = 0;
 const PER = [25, 50, 100, 250, 500];
-const PGDB = '__myidxdb_admin__', TMPDB = '__myidxdb_tmp__'; // 本工具自己的資料庫，不列在介面上
+const PGDB = '__myidxdb_admin__', TMPDB = '__myidxdb_tmp__'; // 本工具自己的資料庫，不列在介面上。PGDB 是舊版存 Playground 的地方，現在只在 sys 屬於其他程式時使用
+
+/* ── 系統資料庫 sys：設定、操作紀錄與 Playground 的檔案 ── */
+const SYS_COLS = {
+  settings: { name: 'VARCHAR(64) PRIMARY KEY', value: 'LONGTEXT NOT NULL', updated_at: 'DATETIME NOT NULL' },
+  logs: { id: 'BIGINT PRIMARY KEY AUTO_INCREMENT', logged_at: 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP', db: 'VARCHAR(255)', kind: 'VARCHAR(20) NOT NULL', sql_text: 'LONGTEXT NOT NULL', params: 'LONGTEXT', affected: 'BIGINT', ms: 'DOUBLE', error: 'LONGTEXT' },
+  playground: { id: 'INT PRIMARY KEY AUTO_INCREMENT', name: 'VARCHAR(255) NOT NULL', db: 'VARCHAR(255)', content: 'LONGTEXT NOT NULL', updated_at: 'DATETIME NOT NULL' },
+};
+const LOG_MAX = 1000;
+const sys = { db: null, conn: null, busy: Promise.resolve(), queue: [] };
+const isSys = (d, t) => d === 'sys' && sys.db === 'sys' && (t === undefined || Object.hasOwn(SYS_COLS, t));
+/** 連到系統資料庫，缺少的部分會補建。已經有其他程式的 sys 時不去動它，改用隱藏的 PGDB */
+async function sysOpen() {
+  const c = await connect(undefined, true);
+  try {
+    const have = (await c.query('SHOW DATABASES'))[0].map(r => r.Database);
+    for (const db of ['sys', PGDB]) {
+      if (!have.includes(db)) await c.query('CREATE DATABASE IF NOT EXISTS ' + Q(db));
+      await c.query('USE ' + Q(db));
+      const names = (await rels(c)).map(r => r.name), ours = Object.keys(SYS_COLS).filter(t => names.includes(t));
+      if (db === 'sys' && names.length) {
+        let ok = ours.length > 0;
+        for (const t of ours) { const cols = (await c.describe(t)).columns.map(x => x.name); ok &&= Object.keys(SYS_COLS[t]).every(n => cols.includes(n)); }
+        if (!ok) continue;
+      }
+      for (const [t, cols] of Object.entries(SYS_COLS)) if (!ours.includes(t)) await c.query(`CREATE TABLE IF NOT EXISTS ${t} (${Object.entries(cols).map(([n, d]) => `${n} ${d}`).join(', ')})`);
+      await c.query("INSERT IGNORE INTO settings (name, value, updated_at) VALUES ('app', 'myidxdb', NOW())"); // readSettings 靠這一列辨認
+      sys.db = db; return c;
+    }
+  } catch (e) { await c.end().catch(() => {}); throw e; }
+}
+/** 依序使用系統資料庫的連線；資料庫或資料表被刪除時重建後再試一次 */
+function sysDo(fn) {
+  const job = sys.busy.then(async () => {
+    for (let again = true; ; again = false) {
+      try { return await fn(sys.conn ??= await sysOpen()); }
+      catch (e) { const c = sys.conn; sys.conn = null; await c?.end().catch(() => {}); if (!again) throw e; }
+    }
+  });
+  sys.busy = job.catch(e => console.warn('sys', e)); return job;
+}
+/** 把舊版的設定與 Playground 檔案搬進來。舊的 Playground 資料庫保留不刪 */
+const sysMove = () => sysDo(async c => {
+  for (const [k, v] of legacy) await c.query('INSERT IGNORE INTO settings (name, value, updated_at) VALUES (?, ?, NOW())', [k, v]);
+  for (const k of legacy.keys()) localStorage.removeItem('idbviewer.' + k);
+  legacy.clear();
+  if ((await c.query("SELECT 1 FROM settings WHERE name = 'pgmoved'"))[0].length) return;
+  if ((await c.query('SHOW DATABASES'))[0].some(r => r.Database === PGDB) && !(await c.query('SELECT COUNT(*) AS n FROM playground'))[0][0].n) {
+    const old = await connect(PGDB, true); let list = [];
+    try { if ((await rels(old)).some(r => r.name === 'files')) list = (await old.query('SELECT id, name, db, content, updated_at FROM files ORDER BY id'))[0]; } finally { await old.end(); }
+    if (list.length) await c.query('INSERT INTO playground SET ?', [list]);
+  }
+  await c.query("REPLACE INTO settings (name, value, updated_at) VALUES ('pgmoved', '1', NOW())");
+});
+
+const LOGGED = new Set(['INSERT', 'REPLACE', 'UPDATE', 'DELETE', 'TRUNCATE', 'CREATE', 'ALTER', 'DROP', 'RENAME', 'CALL', 'BEGIN', 'START', 'COMMIT', 'ROLLBACK']);
+const kindOf = sql => /^(?:\s|--.*|#.*|\/\*[\s\S]*?\*\/)*([a-z]+)/i.exec(sql)?.[1].toUpperCase() ?? '';
+const clip = (s, n) => s.length > n ? s.slice(0, n) + '…' : s;
+/** 參數可能很大或含有二進位值，只留下摘要 */
+const brief = v => isBin(v) ? text(v) : typeof v === 'string' ? clip(v, 500) : Array.isArray(v) ? [...v.slice(0, 20).map(brief), ...(v.length > 20 ? [`… (${v.length})`] : [])] : v && typeof v === 'object' && !(v instanceof Date) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, brief(x)])) : v;
+/** 記錄會變更資料或結構的敘述，以及執行失敗的敘述 */
+function log(db, params, list, err, errSql) {
+  if (!store.get('log', true)) return;
+  const rows = [], args = params?.length ? clip(JSON.stringify(brief(params)), 4000) : null; let last;
+  const add = (kind, sql, o) => { if (db !== sys.db && !/^\s*drop\s+(database|schema)\s+(if\s+exists\s+)?`?sys\b/i.test(sql)) rows.push({ db, kind: kind.slice(0, 20), sql_text: clip(sql, 10000), params: args, affected: null, ms: null, error: null, ...o }); };
+  for (const r of list) {
+    const kind = kindOf(r.sql), more = kind === 'CALL' && last?.sql === r.sql && r.ms >= last.ms; last = r; // CALL 的每個結果各占一項，只記一次
+    if (r.type === 'use') { db = IDBSQL.parse(r.sql)[0].db; continue; }
+    if (!more && (LOGGED.has(kind) || r.result && (kind === 'WITH' || kind === 'EXECUTE'))) add(kind, r.sql, { affected: r.result?.affectedRows ?? null, ms: Math.round(r.ms * 10) / 10 });
+  }
+  if (rows.length > 50) { const n = rows.length; rows.splice(0, n, { ...rows[0], kind: 'BATCH', sql_text: clip(rows[0].sql_text, 2000) + `\n-- … (${n})`, affected: rows.reduce((a, x) => a + (x.affected || 0), 0), ms: rows.reduce((a, x) => a + x.ms, 0) }); } // 大量匯入只記一筆，避免洗掉其他紀錄
+  if (err && err.code !== 'ER_CLIENT_DESTROYED' && !['USE', 'SHOW'].includes(kindOf(errSql))) add(kindOf(errSql), errSql, { error: errText(err) });
+  if (!rows.length) return;
+  sysDo(async c => {
+    const [r] = await c.query('INSERT INTO logs SET ?', [rows]);
+    await c.query('DELETE FROM logs WHERE id <= ?', [r.insertId + rows.length - 1 - LOG_MAX]);
+  }).catch(() => { /* sysDo 已經回報 */ });
+}
 
 /* ── 路由：狀態都在網址 hash，上一頁與重新整理可用 ── */
 const link = o => '#' + new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ''));
@@ -436,6 +585,7 @@ const say = (text, kind = '') => h('div', { className: 'msg ' + kind, role: kind
 const errText = e => e.code ? `#${e.code} - ${e.message}` : String(e);
 const secs = ms => (ms / 1000).toFixed(4);
 
+const KIND = { VIEW: $t`檢視表`, PROCEDURE: $t`預存程序`, FUNCTION: $t`預存函式`, TRIGGER: $t`觸發程序` };
 const TABS = {
   server: [['databases', $t`資料庫`], ['sql', 'SQL']],
   db: [['structure', $t`結構`], ['sql', 'SQL'], ['export', $t`匯出`], ['import', $t`匯入`], ['ops', $t`操作`]],
@@ -458,10 +608,10 @@ async function render() {
   const level = s.db ? (s.table ? 'table' : 'db') : 'server'; let list = TABS[level];
   if (s.table) { const v = await connect().then(async c => { try { await c.query('USE ' + Q(s.db)); return (await rels(c)).some(r => r.view && r.name === s.table); } finally { await c.end(); } }).catch(() => false); if (v) list = list.filter(t => t[0] !== 'insert' && t[0] !== 'import'); }
   if (me !== seq) return;
-  const tab = list.some(t => t[0] === s.tab) ? s.tab : list[0][0];
-  $('#crumb').replaceChildren($t`伺服器：`, A(location.protocol === 'file:' ? $t`本機檔案 (file://)` : location.host, {}), ...(s.db ? [$t` » 資料庫：`, A(s.db, { db: s.db })] : []), ...(s.table ? [$t` » 資料表：`, A(s.table, { db: s.db, table: s.table })] : []));
+  const prog = level === 'db' && s.tab === 'prog' && KIND[s.kind], tab = prog || list.some(t => t[0] === s.tab) ? s.tab : list[0][0]; // prog：單一程序或函式的頁面，不列在頁籤
+  $('#crumb').replaceChildren($t`伺服器：`, A(location.protocol === 'file:' ? $t`本機檔案 (file://)` : location.host, {}), ...(s.db ? [$t` » 資料庫：`, A(s.db, { db: s.db })] : []), ...(s.table ? [$t` » 資料表：`, A(s.table, { db: s.db, table: s.table })] : []), ...(prog ? [$t` » ${prog}：`, A(s.name, s)] : []));
   $('#tabs').replaceChildren(...list.map(([k, n]) => { const a = A(n, { db: s.db, table: s.table, tab: k }, k === tab ? 'on' : ''); if (k === tab) a.setAttribute('aria-current', 'page'); return a; }));
-  document.title = [s.table, s.db, 'MyIdxDB Admin'].filter(Boolean).join(' / ');
+  document.title = [s.table || prog && s.name, s.db, 'MyIdxDB Admin'].filter(Boolean).join(' / ');
   const out = h('div'); let note = flash; flash = null;
   try {
     if (s.db && conn.database !== s.db) await conn.query('USE ' + Q(s.db));
@@ -479,18 +629,26 @@ let treeSeq = 0;
 async function tree() {
   catalogs.clear(); pgDbs(); usage();
   const me = ++treeSeq, s = state(), f = $('#nf').value.toLowerCase(), ul = h('ul');
-  ul.append(h('li', {}, h('div', {}, A($t`＋ 新增資料庫`, { tab: 'databases' }))));
+  ul.append(h('li', { className: 'add' }, h('div', {}, A($t`＋ 新增資料庫`, { tab: 'databases' }))));
   let names = [];
   try { names = await dbs(); } catch (e) { ul.append(h('li', {}, errText(e))); }
   for (const d of names) {
     const isOpen = open.has(d) || !!f;
     const li = h('li', {}, h('div', { className: s.db === d && !s.table ? 'on' : '' },
-      h('button', { className: 'tw', type: 'button', 'aria-expanded': String(isOpen), 'aria-label': `${isOpen ? $t`收合` : $t`展開`} ${d}`, onclick: () => { open.has(d) ? open.delete(d) : open.add(d); tree(); } }, isOpen ? '−' : '+'), A(d, { db: d })));
+      h('button', { className: 'tw', type: 'button', 'aria-expanded': String(isOpen), 'aria-label': `${isOpen ? $t`收合` : $t`展開`} ${d}`, onclick: () => { open.has(d) ? open.delete(d) : open.add(d); tree(); } }, isOpen ? '−' : '+'), A(d, { db: d }), isSys(d) && h('span', { className: 'tag' }, $t`系統`)));
     if (isOpen) {
-      const sub = h('ul', {}, h('li', {}, h('div', {}, A($t`＋ 新增資料表`, { db: d, tab: 'structure', create: 1 }))));
+      const sub = h('ul'), add = (label, o) => sub.append(h('li', { className: 'add' }, h('div', {}, A(label, { db: d, ...o }))));
+      const item = (name, cls, title, on, o) => { if (!name.toLowerCase().includes(f)) return; const a = A(name, { db: d, ...o }); a.title = title; sub.append(h('li', { className: cls }, h('div', { className: s.db === d && on ? 'on' : '' }, a))); };
+      add($t`＋ 新增資料表`, { tab: 'structure', create: 1 });
       try {
-        for (const { name: t, view } of d === conn.database ? await rels() : await peek(d)) if (t.toLowerCase().includes(f))
-          sub.append(h('li', {}, h('div', { className: s.db === d && s.table === t ? 'on' : '' }, A(t, { db: d, table: t }), view && h('span', { className: 'tag' }, $t`檢視表`))));
+        const [rs, ps] = d === conn.database ? [await rels(), await conn.programs()] : await peek(d);
+        for (const r of rs) if (!r.view) item(r.name, '', $t`資料表`, s.table === r.name, { table: r.name });
+        add($t`＋ 新增檢視表`, { tab: 'sql', q: newSQL('VIEW', rs.find(r => !r.view)?.name) });
+        for (const r of rs) if (r.view) item(r.name, 'vw', KIND.VIEW, s.table === r.name, { table: r.name });
+        for (const [kind, cls, label] of [['PROCEDURE', 'pr', $t`＋ 新增預存程序`], ['FUNCTION', 'fn', $t`＋ 新增函式`]]) {
+          add(label, { tab: 'sql', q: newSQL(kind, rs.find(r => !r.view)?.name) });
+          for (const p of ps) if (p.kind === kind) item(p.name, cls, KIND[kind], s.tab === 'prog' && s.kind === kind && s.name === p.name, { tab: 'prog', kind, name: p.name });
+        }
       } catch (e) { sub.append(h('li', { className: 'mut' }, errText(e))); }
       li.append(sub);
     }
@@ -500,8 +658,16 @@ async function tree() {
 }
 async function peek(d) { // 用另一條連線看，避免影響目前選取的資料庫
   const c = await connect(d);
-  try { return await rels(c); } finally { await c.end(); }
+  try { return [await rels(c), await c.programs()]; } finally { await c.end(); }
 }
+/** 新增檢視表、程序、函式時帶入 SQL 分頁的範本；t 是可以拿來示範的資料表 */
+const newSQL = (kind, t) => ({
+  VIEW: `CREATE VIEW new_view AS\n  SELECT * FROM ${t ? Q(t) : '`table_name`'};`,
+  PROCEDURE: `CREATE PROCEDURE new_procedure(IN n INT)\nBEGIN\n  SELECT * FROM ${t ? Q(t) : '`table_name`'} LIMIT n;\nEND;`,
+  FUNCTION: 'CREATE FUNCTION new_function(x DECIMAL(10,2)) RETURNS DECIMAL(10,2)\nRETURN x * 1.05;',
+})[kind];
+/** 編輯既有的檢視表或程式：先刪除再重建 */
+const editSQL = p => `DROP ${p.kind} IF EXISTS ${Q(p.name)};\n${p.sql};`;
 
 /* ── 儲存格 ── */
 const isBin = v => v instanceof ArrayBuffer || ArrayBuffer.isView(v) || v instanceof Blob;
@@ -838,26 +1004,29 @@ const VIEWS = {
     out.append(h('h2', {}, $t`資料庫`),
       say($t`這裡只看得到「同一個來源」的 IndexedDB。要檢視你的網站，請把 index.html 和 idb-sql.min.js 放到該網站底下（相同的通訊協定、網域與連接埠）再開啟。`, 'info'),
       form($t`建立新資料庫`, f => act('CREATE DATABASE ' + Q(val(f, 'n')), [], $t`已建立資料庫 ${val(f, 'n')}。`, { db: val(f, 'n') }), h('div', { className: 'row' }, h('input', { name: 'n', required: true, placeholder: $t`資料庫名稱`, 'aria-label': $t`資料庫名稱` }), Go($t`建立`), !names.includes('demo_shop') && B($t`建立範例資料庫 demo_shop`, demo, 'b'))));
-    if (names.length) out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, $t`資料庫`), h('th', {}, $t`動作`))), h('tbody', {}, names.map(d => h('tr', {}, h('td', {}, A(d, { db: d })), h('td', { className: 'act' }, A($t`結構`, { db: d }), A($t`匯出`, { db: d, tab: 'export' }), B($t`刪除`, () => dropDB(d), 'lk dg'))))))), h('p', { className: 'mut' }, $t`總計：${names.length}`));
+    if (names.length) out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, $t`資料庫`), h('th', {}, $t`動作`))), h('tbody', {}, names.map(d => h('tr', {}, h('td', {}, A(d, { db: d }), isSys(d) && h('span', { className: 'tag' }, $t`系統`)), h('td', { className: 'act' }, A($t`結構`, { db: d }), A($t`匯出`, { db: d, tab: 'export' }), !isSys(d) && B($t`刪除`, () => dropDB(d), 'lk dg'))))))), h('p', { className: 'mut' }, $t`總計：${names.length}`));
     else out.append(h('p', { className: 'mut' }, $t`這個來源還沒有任何資料庫。`));
   },
 
   async 'db.structure'(s, out) {
+    if (isSys(s.db)) out.append(h('fieldset', {}, h('legend', {}, $t`系統資料庫`),
+      h('p', {}, $t`存放本工具的設定（settings）、操作紀錄（logs）與 Playground 的檔案（playground）。操作紀錄包含執行過的 SQL 與其中的資料，最多保留 ${LOG_MAX.toLocaleString()} 筆。`),
+      h('div', { className: 'row' }, h('label', {}, h('input', { type: 'checkbox', checked: store.get('log', true), onchange: e => store.set('log', e.target.checked) }), ' ' + $t`記錄操作`), A($t`查看操作紀錄`, { db: 'sys', table: 'logs', sort: 'id', dir: 'desc' }), B($t`清空操作紀錄`, () => ask($t`確定要清空所有操作紀錄？`, 'TRUNCATE TABLE logs', [], $t`已清空操作紀錄。`), 'lk dg'))));
     const ts = await tables();
     if (ts.length) {
       const rows = [];
       for (const t of ts) {
         const [[c]] = await conn.query(`SELECT COUNT(*) AS n FROM ${Q(t)}`), d = await conn.describe(t), o = { db: s.db, table: t };
         rows.push(h('tr', {}, h('td', {}, A(t, o), !d.managed && h('span', { className: 'tag', title: $t`由其他程式建立，欄位由資料推斷` }, $t`無結構描述`)),
-          h('td', { className: 'act' }, A($t`瀏覽`, o), A($t`結構`, { ...o, tab: 'structure' }), A($t`搜尋`, { ...o, tab: 'search' }), A($t`新增`, { ...o, tab: 'insert' }), B($t`清空`, () => ask($t`確定要清空資料表 ${t}？所有資料都會刪除。`, `TRUNCATE TABLE ${Q(t)}`, [], $t`已清空 ${t}。`), 'lk dg'), B($t`刪除`, () => ask($t`確定要刪除資料表 ${t}？`, `DROP TABLE ${Q(t)}`, [], $t`已刪除 ${t}。`), 'lk dg')),
+          h('td', { className: 'act' }, A($t`瀏覽`, o), A($t`結構`, { ...o, tab: 'structure' }), A($t`搜尋`, { ...o, tab: 'search' }), A($t`新增`, { ...o, tab: 'insert' }), B($t`清空`, () => ask($t`確定要清空資料表 ${t}？所有資料都會刪除。`, `TRUNCATE TABLE ${Q(t)}`, [], $t`已清空 ${t}。`), 'lk dg'), !isSys(s.db, t) && B($t`刪除`, () => ask($t`確定要刪除資料表 ${t}？`, `DROP TABLE ${Q(t)}`, [], $t`已刪除 ${t}。`), 'lk dg')),
           h('td', { className: 'n' }, c.n.toLocaleString()), h('td', {}, d.keyPath === null ? $t`（外部鍵 _key）` : [].concat(d.keyPath).join(', '), d.auto && h('span', { className: 'tag' }, 'A_I')), h('td', { className: 'n' }, d.indexes.length)));
       }
       out.append(h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, [$t`資料表`, $t`動作`, $t`資料列數`, $t`主鍵`, $t`索引`].map((t, i) => h('th', { className: i === 2 || i === 4 ? 'n' : '' }, t)))), h('tbody', {}, rows))), h('p', { className: 'mut' }, $t`${ts.length} 張資料表`));
     } else out.append(h('p', {}, $t`資料庫裡沒有資料表。`));
-    const progs = await conn.programs(), KIND = { VIEW: $t`檢視表`, PROCEDURE: $t`預存程序`, FUNCTION: $t`函式`, TRIGGER: $t`觸發程序` };
+    const progs = await conn.programs();
     if (progs.length) out.append(h('h3', {}, $t`檢視表與程式`), h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, [$t`名稱`, $t`種類`, $t`資料表`, $t`動作`].map(t => h('th', {}, t)))), h('tbody', {}, progs.map(p => {
       const drop = `DROP ${p.kind} IF EXISTS ${Q(p.name)}`;
-      return h('tr', {}, h('td', {}, p.kind === 'VIEW' ? A(p.name, { db: s.db, table: p.name }) : p.name), h('td', {}, KIND[p.kind]), h('td', {}, p.on || ''), h('td', { className: 'act' }, A($t`編輯`, { db: s.db, tab: 'sql', q: `${drop};\n${p.sql};` }), B($t`刪除`, () => ask($t`確定要刪除 ${p.name}？`, drop, [], $t`已刪除 ${p.name}。`), 'lk dg')));
+      return h('tr', {}, h('td', {}, p.kind === 'VIEW' ? A(p.name, { db: s.db, table: p.name }) : p.kind === 'TRIGGER' ? p.name : A(p.name, { db: s.db, tab: 'prog', kind: p.kind, name: p.name })), h('td', {}, KIND[p.kind]), h('td', {}, p.on || ''), h('td', { className: 'act' }, A($t`編輯`, { db: s.db, tab: 'sql', q: editSQL(p) }), B($t`刪除`, () => ask($t`確定要刪除 ${p.name}？`, drop, [], $t`已刪除 ${p.name}。`), 'lk dg')));
     })))));
     let n = 4; const body = h('tbody', {}, [0, 1, 2, 3].map(i => colRow(i)));
     const f = form($t`建立新資料表`, f => {
@@ -874,6 +1043,31 @@ const VIEWS = {
       conn.query(sql).then(() => { flash = h('div', {}, say($t`已建立資料表 ${name}。`), sqlBox(sql, s)); go({ db: s.db, table: name, tab: 'structure' }); }, e => { f.querySelector('.msg')?.remove(); f.prepend(say(errText(e), 'err')); });
     }, h('div', { className: 'row' }, h('label', {}, $t`名稱：`, h('input', { name: 'tn', required: true })), B($t`新增 1 個欄位`, () => body.append(colRow(n++)), 'b')), h('div', { className: 'wrap' }, h('table', {}, colHead(), body)), Go($t`建立`));
     out.append(f); if (s.create) setTimeout(() => f.elements.tn.focus());
+  },
+
+  /** 單一預存程序或函式：填參數執行、查看定義 */
+  async 'db.prog'(s, out) {
+    const p = (await conn.programs()).find(p => p.kind === s.kind && p.name === s.name);
+    if (!p) { out.append(say($t`找不到${KIND[s.kind]} ${s.name}。`, 'err')); return; }
+    const { params } = IDBSQL.parse(p.sql)[0], fn = p.kind === 'FUNCTION', res = h('div'), btn = Go();
+    const type = c => c.type.toLowerCase() + (c.args ? `(${c.args})` : '');
+    out.append(form(`${KIND[p.kind]} ${p.name}`, async f => {
+      if (btn.disabled) return;
+      const v = i => f.elements['n' + i].checked ? 'NULL' : E(f.elements['v' + i].value), at = i => '@' + Q(params[i].col.name);
+      const args = params.map((a, i) => a.mode === 'IN' ? v(i) : at(i)).join(', '), outs = params.flatMap((a, i) => a.mode === 'IN' ? [] : [i]);
+      const sql = fn ? `SELECT ${Q(p.name)}(${args}) AS ${Q(p.name)}` : [...outs.map(i => `SET ${at(i)} = ${params[i].mode === 'OUT' ? 'NULL' : v(i)}`), `CALL ${Q(p.name)}(${args})`, ...(outs.length ? [`SELECT ${outs.map(i => `${at(i)} AS ${Q(params[i].col.name)}`).join(', ')}`] : [])].join(';\n');
+      btn.disabled = true; res.replaceChildren();
+      let list, err;
+      try { list = await conn.run(sql); } catch (e) { err = e; list = e.done || []; }
+      const note = await settle(conn);
+      reclaim(list); showResults(res, list, err, s); if (note) res.prepend(note);
+      btn.disabled = false; tree();
+    }, params.length ? h('div', { className: 'wrap' }, h('table', {}, h('thead', {}, h('tr', {}, [$t`參數`, !fn && $t`方向`, $t`型態`, $t`空值`, $t`值`].filter(Boolean).map(t => h('th', {}, t)))), h('tbody', {}, params.map(({ mode, col: c }, i) => {
+      const nb = h('input', { type: 'checkbox', name: 'n' + i, 'aria-label': c.name + $t` 設為 NULL` });
+      return h('tr', {}, h('td', {}, c.name), !fn && h('td', {}, mode), h('td', { className: 'mut' }, type(c)), h('td', {}, mode !== 'OUT' && nb),
+        h('td', {}, mode === 'OUT' ? h('span', { className: 'mut' }, $t`由程序傳回`) : h('input', { name: 'v' + i, size: 32, oninput: () => { nb.checked = false; }, 'aria-label': c.name + $t` 的值` })));
+    })))) : h('p', { className: 'mut' }, $t`沒有參數。`), h('div', { className: 'row' }, btn)), res,
+    h('h3', {}, $t`定義`), h('div', { className: 'sql' }, code(p.sql), h('div', {}, A($t`編輯`, { db: s.db, tab: 'sql', q: editSQL(p) }), B($t`刪除`, () => ask($t`確定要刪除 ${p.name}？`, `DROP ${p.kind} ${Q(p.name)}`, [], $t`已刪除 ${p.name}。`, { db: s.db }), 'lk dg'))));
   },
 
   async 'table.browse'(s, out) {
@@ -1017,13 +1211,15 @@ const VIEWS = {
   },
 
   async 'db.ops'(s, out) {
+    if (isSys(s.db)) { out.append(h('p', { className: 'mut' }, $t`sys 是本工具的系統資料庫，不能在這裡刪除。`)); return; }
     out.append(h('fieldset', {}, h('legend', {}, $t`刪除資料或資料庫`), B($t`刪除資料庫 ${s.db} (DROP)`, () => dropDB(s.db), 'lk dg')));
   },
   async 'table.ops'(s, out) {
     const T = Q(s.table), o = { db: s.db };
     if ((await conn.describe(s.table)).view) { out.append(h('fieldset', {}, h('legend', {}, $t`刪除檢視表`), B($t`刪除檢視表 ${s.table} (DROP)`, () => ask($t`確定要刪除 ${s.table}？`, `DROP VIEW ${T}`, [], $t`已刪除 ${s.table}。`, o), 'lk dg'))); return; }
-    out.append(form($t`重新命名資料表`, f => { const n = val(f, 'n'); if (n !== s.table) conn.query(`ALTER TABLE ${T} RENAME TO ${Q(n)}`).then(() => { flash = say($t`已重新命名為 ${n}。`); go({ ...o, table: n, tab: 'ops' }); }, e => { flash = say(errText(e), 'err'); render(); }); }, h('div', { className: 'row' }, h('input', { name: 'n', required: true, value: s.table, 'aria-label': $t`新名稱` }), Go())),
-      h('fieldset', {}, h('legend', {}, $t`刪除資料或資料表`), h('p', {}, B($t`清空資料表 (TRUNCATE)`, () => ask($t`確定要清空資料表 ${s.table}？所有資料都會刪除。`, `TRUNCATE TABLE ${T}`, [], $t`已清空 ${s.table}。`), 'lk dg')), h('p', {}, B($t`刪除資料表 (DROP)`, () => ask($t`確定要刪除資料表 ${s.table}？`, `DROP TABLE ${T}`, [], $t`已刪除 ${s.table}。`, o), 'lk dg'))));
+    const fixed = isSys(s.db, s.table);
+    out.append(fixed ? h('p', { className: 'mut' }, $t`這是本工具使用的資料表，不能改名或刪除。`) : form($t`重新命名資料表`, f => { const n = val(f, 'n'); if (n !== s.table) conn.query(`ALTER TABLE ${T} RENAME TO ${Q(n)}`).then(() => { flash = say($t`已重新命名為 ${n}。`); go({ ...o, table: n, tab: 'ops' }); }, e => { flash = say(errText(e), 'err'); render(); }); }, h('div', { className: 'row' }, h('input', { name: 'n', required: true, value: s.table, 'aria-label': $t`新名稱` }), Go())),
+      h('fieldset', {}, h('legend', {}, $t`刪除資料或資料表`), h('p', {}, B($t`清空資料表 (TRUNCATE)`, () => ask($t`確定要清空資料表 ${s.table}？所有資料都會刪除。`, `TRUNCATE TABLE ${T}`, [], $t`已清空 ${s.table}。`), 'lk dg')), !fixed && h('p', {}, B($t`刪除資料表 (DROP)`, () => ask($t`確定要刪除資料表 ${s.table}？`, `DROP TABLE ${T}`, [], $t`已刪除 ${s.table}。`, o), 'lk dg'))));
   },
 };
 const pages = (p, last) => { const s = new Set([0, last]); for (let i = Math.max(0, p - 50); i <= Math.min(last, p + 50); i++) s.add(i); for (let i = 0; i <= last; i += Math.max(1, Math.ceil(last / 50))) s.add(i); return [...s].sort((a, b) => a - b); };
@@ -1153,14 +1349,13 @@ CREATE TABLE orders (id INT PRIMARY KEY AUTO_INCREMENT, customer_id INT NOT NULL
   } catch (e) { flash = say(errText(e), 'err'); render(); }
 }
 
-/* ── Playground：每個分頁是一個 .sql 檔，存在 IndexedDB 的 PGDB ── */
+/* ── Playground：每個分頁是一個 .sql 檔，存在 sys.playground ── */
 const pg = { files: null, cur: null, conn: null, timer: 0, busy: Promise.resolve() };
 const pgSay = (t, bad) => { const e = $('#pgs'); if (e) { e.textContent = t; e.className = bad ? 'dg' : 'mut'; } };
 async function pgConn() {
   if (!pg.conn) {
-    const c = await connect({ database: PGDB, createDatabaseIfNotExist: true });
-    await c.query('CREATE TABLE IF NOT EXISTS files (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(255) NOT NULL, db VARCHAR(255), content LONGTEXT NOT NULL, updated_at DATETIME NOT NULL)');
-    pg.conn = c;
+    await sysMove(); // 舊檔案沒有搬完之前不能新增檔案，否則編號會重複
+    pg.conn = await connect(sys.db, true);
   }
   return pg.conn;
 }
@@ -1170,10 +1365,10 @@ function pgFlush() {
   return pg.busy = pg.busy.then(async () => {
     for (let f, again = true; (f = pg.files?.find(f => f.dirty));) {
       f.dirty = false; f.saving = true;
-      try { await (await pgConn()).query('REPLACE INTO files (id, name, db, content, updated_at) VALUES (?, ?, ?, ?, NOW())', [f.id, f.name, f.db, f.content]); }
+      try { await (await pgConn()).query('REPLACE INTO playground (id, name, db, content, updated_at) VALUES (?, ?, ?, ?, NOW())', [f.id, f.name, f.db, f.content]); }
       catch (e) {
         f.dirty = true; pg.conn = null;
-        if (e.code === 'ER_BAD_DB_ERROR' && again) { again = false; for (const x of pg.files) x.dirty = true; continue; } // 資料庫被刪除：重建並寫回所有開啟的檔案
+        if (['ER_BAD_DB_ERROR', 'ER_NO_SUCH_TABLE'].includes(e.code) && again) { again = false; for (const x of pg.files) x.dirty = true; continue; } // 資料庫被刪除：重建並寫回所有開啟的檔案
         pgSay($t`儲存失敗：${errText(e)}`, true); return false;
       } finally { f.saving = false; }
     }
@@ -1188,10 +1383,11 @@ function pgFlush() {
  */
 function pgDraft() {
   const list = (pg.files || []).filter(f => f.dirty || f.saving).map(({ id, name, db, content }) => ({ id, name, db, content }));
-  try { if (list.length) localStorage.setItem('idbviewer.pgdraft', JSON.stringify(list)); else if (pg.files) localStorage.removeItem('idbviewer.pgdraft'); return true; } catch { return false; }
+  try { if (list.length) localStorage.setItem(DRAFT, JSON.stringify(list)); else if (pg.files) localStorage.removeItem(DRAFT); return true; } catch { return false; }
 }
 function pgRestore() {
-  for (const d of store.get('pgdraft', [])) { const f = pg.files.find(f => f.id === d.id); if (f) Object.assign(f, d, { dirty: true }); }
+  let list = []; try { list = JSON.parse(localStorage.getItem(DRAFT)) || []; } catch { /* 沒有草稿 */ }
+  for (const d of list) { const f = pg.files.find(f => f.id === d.id); if (f) Object.assign(f, d, { dirty: true }); }
   if (pg.files.some(f => f.dirty)) pg.timer = setTimeout(pgFlush, 400);
 }
 function pgTouch(f) { f.dirty = true; pgSay($t`儲存中…`); clearTimeout(pg.timer); pg.timer = setTimeout(() => pgFlush().then(usage), 400); }
@@ -1202,14 +1398,14 @@ function pgName(want, self) { // 補上 .sql 並避免重名
 }
 async function pgAdd(name = 'playground.sql', content = '') {
   const f = { name: pgName(name), db: state().db || null, content, dirty: false, res: h('div') };
-  try { f.id = (await (await pgConn()).query('INSERT INTO files (name, db, content, updated_at) VALUES (?, ?, ?, NOW())', [f.name, f.db, content]))[0].insertId; }
+  try { f.id = (await (await pgConn()).query('INSERT INTO playground (name, db, content, updated_at) VALUES (?, ?, ?, NOW())', [f.name, f.db, content]))[0].insertId; }
   catch (e) { pg.conn = null; $('#pgb').prepend(say($t`儲存失敗：${errText(e)}`, 'err')); return; }
   pg.files.push(f); pgPick(f); usage();
 }
 async function pgDel(f) {
   if (f.content.trim() && !confirm($t`確定要刪除 ${f.name}？內容無法復原。`)) return;
   await pgFlush();
-  try { await (await pgConn()).query('DELETE FROM files WHERE id = ?', [f.id]); } catch (e) { pg.conn = null; pgSay(errText(e), true); return; }
+  try { await (await pgConn()).query('DELETE FROM playground WHERE id = ?', [f.id]); } catch (e) { pg.conn = null; pgSay(errText(e), true); return; }
   const i = pg.files.indexOf(f); pg.files.splice(i, 1);
   if (pg.cur === f) pgPick(pg.files[Math.min(i, pg.files.length - 1)] || null); else pgTabs();
   usage();
@@ -1258,7 +1454,7 @@ async function pgToggle(on) {
   if (pg.files) return;
   pg.files = [];
   try {
-    pg.files = (await (await pgConn()).query('SELECT id, name, db, content FROM files ORDER BY id'))[0].map(f => ({ ...f, dirty: false, res: h('div') }));
+    pg.files = (await (await pgConn()).query('SELECT id, name, db, content FROM playground ORDER BY id'))[0].map(f => ({ ...f, dirty: false, res: h('div') }));
     pgRestore();
     if (pg.files.length) pgPick(pg.files.find(f => f.id === store.get('pgcur', null)) || pg.files[0]); else await pgAdd();
   } catch (e) { pg.files = null; pg.conn = null; $('#pgb').replaceChildren(say($t`無法讀取 Playground：${errText(e)}`, 'err')); }
@@ -1503,7 +1699,7 @@ async function dataSize(now) {
     let n;
     do {
       scan.more = false; n = 0; const t = performance.now();
-      for (const d of await indexedDB.databases()) if (d.name !== TMPDB) n += await dbSize(d.name);
+      for (const d of await indexedDB.databases()) if (d.name !== TMPDB && d.version !== 0) n += await dbSize(d.name);
       scan.at = performance.now(); scan.ms = scan.at - t;
     } while (scan.more);
     return scan.size = n;
@@ -1549,13 +1745,13 @@ $('#lang').value = lang;
 $('#theme').append(...[['system', $t`跟隨系統`], ['light', $t`淺色`], ['dark', $t`深色`], ['sepia', $t`復古紙張`], ['forest', $t`森林`], ['midnight', $t`午夜`]].map(([v, l]) => new Option(l, v)));
 $('#theme').title = $t`主題`; $('#theme').setAttribute('aria-label', $t`主題`);
 const showTheme = () => { $('#theme').value = store.get('theme', 'system'); };
-showTheme(); addEventListener('storage', showTheme);
+showTheme();
 $('#theme').onchange = e => { store.set('theme', e.target.value); applyTheme(e.target.value); };
-$('#lang').onchange = async e => { if (!await pgFlush()) { e.target.value = lang; return; } store.set('lang', e.target.value); location.reload(); };
+$('#lang').onchange = async e => { if (!await pgFlush()) { e.target.value = lang; return; } await store.set('lang', e.target.value).catch(() => {}); location.reload(); };
 $('#reload').onclick = () => render();
 $('#nf').oninput = tree;
 addEventListener('hashchange', () => { $('main').scrollTop = 0; render(); });
-connect().then(c => { conn = c; pgInit(); render(); }).catch(e => $('#view').append(say(errText(e), 'err')));
+connect().then(async c => { conn = c; await timeout(sysMove(), 2000).catch(() => { /* 逾時就先顯示，完成後再更新 */ sys.busy.then(tree); }); pgInit(); render(); }).catch(e => $('#view').append(say(errText(e), 'err')));
 </script>
 </body>
 </html>
