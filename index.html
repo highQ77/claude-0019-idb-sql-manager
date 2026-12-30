@@ -34,7 +34,9 @@ nav li>div{display:flex;gap:4px;align-items:center;border-radius:5px;padding:0 4
 nav li>div:hover{background:var(--hov)}nav .on{background:var(--hov);font-weight:600}
 nav li a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;color:var(--fg);padding:3px 4px}nav li a:hover{text-decoration:none}nav .on a{color:var(--link)}
 nav .add a{color:var(--mut)}nav .add a:hover{color:var(--link)}nav ul ul li+.add{margin-top:4px}
-#tree .tw+a::before{--i:var(--db)}#tree ul ul li:not(.add) a::before{--i:var(--tb)}#tree ul ul li.vw a::before{--i:var(--vw)}#tree ul ul li.pr a::before{--i:var(--pr)}#tree ul ul li.fn a::before{--i:var(--fn)}#tree li a::before{color:var(--mut);margin-right:7px;vertical-align:-2px}#tree .on a::before{color:inherit}
+/* 各類型的圖示顏色；其餘沿用主題的語法高亮色 */
+:root{--ip:#b0246f}:root[data-theme=dark],:root[data-theme=midnight]{--ip:#f58fbf}
+#tree .tw+a::before{--i:var(--db);color:var(--brand)}#tree ul ul li:not(.add) a::before{--i:var(--tb);color:var(--sk)}#tree ul ul li.vw a::before{--i:var(--vw);color:var(--ss)}#tree ul ul li.pr a::before{--i:var(--pr);color:var(--ip)}#tree ul ul li.fn a::before{--i:var(--fn);color:var(--sf)}#tree li a::before{margin-right:7px;vertical-align:-2px}
 .tw{width:18px;height:20px;border:0;border-radius:4px;background:none;color:var(--mut);padding:0;font-size:0;cursor:pointer;flex:none;display:grid;place-items:center}.tw::before{--i:var(--ch);width:12px;height:12px;transition:transform .12s}.tw[aria-expanded=true]::before{transform:rotate(90deg)}.tw:hover{color:var(--fg)}
 .foot{border-top:1px solid var(--line2);padding:10px 16px 12px;font-size:12px}.foot>span{display:flex;gap:8px;margin-top:10px}.foot select{flex:1;min-width:0;font-size:12px}
 #use meter{width:100%;height:4px;display:block;margin:6px 0 4px;border:0;border-radius:2px;background:var(--line);-webkit-appearance:none;appearance:none}
