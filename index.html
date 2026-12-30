@@ -1345,6 +1345,20 @@ CREATE TABLE orders (id INT PRIMARY KEY AUTO_INCREMENT, customer_id INT NOT NULL
     const N = lang === 'en' ? ['Amy Lin', 'Ben Chen', 'Cara Wu', 'Dan Lee', 'Eve Hsu', 'Finn Kao', 'Gina Ho', 'Hank Yu'] : ['王小明', '陳美玲', '林志豪', '張雅婷', '李建宏', '黃詩涵', '吳俊傑', '劉怡君'], C = lang === 'en' ? ['Taipei', 'Taichung', 'Kaohsiung', 'Tainan'] : ['台北', '台中', '高雄', '台南'], S = ['pending', 'paid', 'shipped'];
     await conn.query('INSERT INTO customers SET ?', [N.map((name, i) => ({ name, email: `user${i + 1}@example.com`, city: C[i % 4], birthday: `19${80 + i}-0${i + 1}-15`, profile: { vip: i % 3 === 0, tags: i % 2 ? ['email'] : ['app', 'email'] } }))]);
     await conn.query('INSERT INTO orders SET ?', [Array.from({ length: 120 }, (_, i) => ({ customer_id: i * 5 % 7 + 1, status: S[i % 3], total: (i * 137 % 900) + 99.5, ordered_at: `2026-${String(i % 12 + 1).padStart(2, '0')}-${String(i % 28 + 1).padStart(2, '0')}` }))]);
+    // 名稱不可與語法支援清單的範例（paid_orders、top_orders、with_tax）相同，否則那些範例會無法執行
+    await conn.run(`CREATE FUNCTION price_level(amount DECIMAL(10,2)) RETURNS VARCHAR(10)
+RETURN CASE WHEN amount >= 700 THEN 'high' WHEN amount >= 300 THEN 'medium' ELSE 'low' END;
+CREATE VIEW customer_totals AS
+SELECT c.id, c.name, c.city, COUNT(o.id) AS orders, COALESCE(SUM(o.total), 0) AS total
+FROM customers c LEFT JOIN orders o ON o.customer_id = c.id
+GROUP BY c.id, c.name, c.city;
+CREATE PROCEDURE orders_by_status(IN want VARCHAR(10), IN max_rows INT, OUT found INT)
+BEGIN
+  SELECT COUNT(*) INTO found FROM orders WHERE status = want;
+  SELECT o.id, c.name, o.total, price_level(o.total) AS level, o.ordered_at
+  FROM orders o JOIN customers c ON c.id = o.customer_id
+  WHERE o.status = want ORDER BY o.total DESC LIMIT max_rows;
+END;`);
     flash = say($t`已建立範例資料庫 demo_shop。`); go({ db: 'demo_shop' });
   } catch (e) { flash = say(errText(e), 'err'); render(); }
 }
